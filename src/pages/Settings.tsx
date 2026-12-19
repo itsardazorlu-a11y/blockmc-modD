@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { JavaPanel } from "../components/JavaPanel";
 
 export default function Settings({ theme, setTheme }: { theme: "dark" | "light"; setTheme: (t: "dark" | "light") => void }) {
   const [dir, setDir] = useState("");
@@ -22,7 +23,13 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
         <div style={{ marginTop: 12 }}><button className="btn" onClick={() => api.openDataFolder().catch((e) => setError(String(e)))}>Open folder</button></div>
         {error && <p className="err">{error}</p>}
       </section>
-      <section className="panel"><h2>About</h2><p className="meta">BlockMC 1.0.1 · mod and modpack manager powered by Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.</p></section>
+      <JavaPanel />
+      <section className="panel">
+        <h2>Logs</h2>
+        <p className="meta">The launcher keeps a log of installs, logins and game launches. Each instance also saves the game's output.</p>
+        <button className="btn" onClick={() => api.openLogsFolder().catch((e) => setError(String(e)))}>Open logs folder</button>
+      </section>
+      <section className="panel"><h2>About</h2><p className="meta">BlockMC 1.0.1 · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.</p></section>
     </>
   );
 }

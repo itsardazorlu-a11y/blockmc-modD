@@ -1,6 +1,7 @@
 pub mod client;
 pub mod error;
 pub mod instance;
+pub mod launcher;
 pub mod modpack;
 pub mod mods;
 pub use client::{Hit, Modrinth, SearchPage, UpdateInfo};

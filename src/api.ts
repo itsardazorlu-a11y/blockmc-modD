@@ -7,6 +7,11 @@ export interface Hit { project_id: string; title: string; description: string; i
 export interface SearchPage { hits: Hit[]; total_hits: number }
 export interface InstalledMod { project_id: string; version_id: string; title: string; version_number: string; kind: Kind; filename: string; sha512: string; requires: string[] }
 export interface UpdateInfo { project_id: string; title: string; current: string; latest: string }
+export type InstallStatus = { state: "missing" | "installing" | "ready" } | { state: "failed"; error: string };
+export interface InstallProgress { instance_id: string; stage: string; file: string; done_bytes: number; total_bytes: number; files_done: number; files_total: number; speed_bps: number; eta_secs: number | null }
+export interface Account { username: string; uuid: string }
+export interface JavaInstall { path: string; version: string; major: number; is_64bit: boolean }
+export interface JavaReport { installs: JavaInstall[]; message: string | null }
 export type Fetcher = (query: string, sort: string, offset: number, limit: number) => Promise<SearchPage>;
 
 export const api = {
@@ -28,6 +33,17 @@ export const api = {
   uninstall: (instanceId: string, projectId: string) => invoke<void>("remove_installed", { instanceId, projectId }),
   checkUpdates: (instanceId: string) => invoke<UpdateInfo[]>("check_updates", { instanceId }),
   update: (instanceId: string, projectId: string) => invoke<void>("update_project", { instanceId, projectId }),
+  installInstance: (id: string) => invoke<void>("install_instance", { id }),
+  installStates: () => invoke<Record<string, InstallStatus>>("install_states"),
+  scanJava: () => invoke<JavaReport>("scan_java"),
+  account: () => invoke<Account | null>("get_account"),
+  login: (name: string) => invoke<Account>("login_offline", { name }),
+  logout: () => invoke<void>("logout"),
+  play: (id: string) => invoke<void>("play", { id }),
+  stopGame: (id: string) => invoke<void>("stop_game", { id }),
+  runningGames: () => invoke<string[]>("running_games"),
+  gameLogs: (id: string) => invoke<string[]>("game_logs", { id }),
+  openLogsFolder: () => invoke<void>("open_logs_folder"),
   openFolder: (id: string) => invoke<void>("open_instance_folder", { id }),
   dataFolder: () => invoke<string>("data_folder"),
   openDataFolder: () => invoke<void>("open_data_folder"),

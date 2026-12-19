@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { api, Instance, InstalledMod, Kind, loaderLabel, UpdateInfo } from "../api";
 import Browse from "../components/Browse";
 import { ConfirmDialog } from "../components/Dialogs";
+import GameLog from "../components/GameLog";
+import InstallBar from "../components/InstallBar";
+import PlayButton from "../components/PlayButton";
 
-type Tab = "installed" | Kind;
+type Tab = "installed" | "logs" | Kind;
 const TABS: { id: Tab; label: string }[] = [
   { id: "installed", label: "Installed" }, { id: "mod", label: "Mods" },
-  { id: "resourcepack", label: "Resource packs" }, { id: "shader", label: "Shader packs" },
+  { id: "resourcepack", label: "Resource packs" }, { id: "shader", label: "Shader packs" }, { id: "logs", label: "Logs" },
 ];
 
 export default function InstancePage({ instance, onBack }: { instance: Instance; onBack: () => void }) {
@@ -34,11 +37,13 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
         <button className="btn" onClick={onBack}>← Back</button>
         <h1>{instance.name}</h1>
         <span className="tag">{instance.mc_version}</span><span className="tag">{loaderLabel(instance.loader)}</span>
+        <PlayButton id={instance.id} onError={setError} />
         <button className="btn" onClick={() => api.openFolder(instance.id).catch((e) => setError(String(e)))}>Open folder</button>
       </div>
       <div className="tabs" role="tablist">
         {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className="tab" onClick={() => setTab(t.id)}>{t.label}</button>)}
       </div>
+      <InstallBar id={instance.id} />
       {error && <p className="err">{error}</p>}
       {note && <p className="ok">{note}</p>}
 
@@ -46,7 +51,7 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
         message={`${confirm.deps.join(", ")} ${confirm.deps.length === 1 ? "needs" : "need"} this to work. Removing it may stop ${confirm.deps.length === 1 ? "that mod" : "those mods"} from loading.`}
         onCancel={() => setConfirm(null)}
         onConfirm={() => { const c = confirm; setConfirm(null); work(c.m.project_id, async () => { await api.uninstall(instance.id, c.m.project_id); return `${c.m.title} removed.`; }); }} />}
-      {tab === "installed" ? (
+      {tab === "logs" ? <GameLog id={instance.id} /> : tab === "installed" ? (
         <>
           <div className="row" style={{ justifyContent: "flex-start", marginBottom: 16 }}>
             <button className="btn" disabled={busy.has("check") || installed.length === 0}
@@ -88,11 +93,11 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
           key={tab}
           hint={`Search ${TABS.find((t) => t.id === tab)!.label.toLowerCase()} for Minecraft ${instance.mc_version}`}
           extraKey={`${instance.id}:${tab}`}
-          fetchPage={(q, s, o, l) => api.search(instance.id, tab, q, s, o, l)}
+          fetchPage={(q, s, o, l) => api.search(instance.id, tab as Kind, q, s, o, l)}
           action={(h) => isInstalled(h.project_id)
             ? <span className="meta">✓ Installed</span>
             : <button className="btn primary" disabled={busy.has(h.project_id)}
-                onClick={() => work(h.project_id, async () => { const r = await api.install(instance.id, h.project_id, tab); return r.length > 1 ? `Installed ${h.title} and its required dependencies: ${r.slice(1).map((m) => m.title).join(", ")}.` : `Installed ${h.title}.`; })}>
+                onClick={() => work(h.project_id, async () => { const r = await api.install(instance.id, h.project_id, tab as Kind); return r.length > 1 ? `Installed ${h.title} and its required dependencies: ${r.slice(1).map((m) => m.title).join(", ")}.` : `Installed ${h.title}.`; })}>
                 {busy.has(h.project_id) ? "Installing…" : "Install"}</button>}
         />
       )}

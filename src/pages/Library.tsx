@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { api, Instance, loaderLabel } from "../api";
 import CreateInstance from "../components/CreateInstance";
 import { ConfirmDialog, RenameDialog } from "../components/Dialogs";
+import InstallBar from "../components/InstallBar";
+import { JavaNotice } from "../components/JavaPanel";
+import PlayButton from "../components/PlayButton";
+import { useLauncher } from "../launcher";
 import InstancePage from "./InstancePage";
 
 export default function Library({ onDiscover }: { onDiscover: () => void }) {
@@ -13,6 +17,7 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<Instance | null>(null);
   const [renaming, setRenaming] = useState<Instance | null>(null);
+  const { refresh } = useLauncher();
 
   const load = () => api.list().then(setItems).catch((e) => setError(String(e)));
   useEffect(() => { load(); }, []);
@@ -40,6 +45,7 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
         </div>
         <button className="btn primary" onClick={() => setCreating(true)}>New instance</button>
       </div>
+      <JavaNotice />
       {error && <p className="err">{error}</p>}
       {items.length === 0 ? (
         <div className="empty">
@@ -55,9 +61,10 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
           {shown.map((i) => (
             <div className="card inst" key={i.id}>
               <div className="icon">{i.name.charAt(0).toUpperCase()}</div>
-              <div className="grow"><strong>{i.name}</strong><div className="tags"><span className="tag">{i.mc_version}</span><span className="tag">{loaderLabel(i.loader)}</span></div></div>
+              <div className="grow"><strong>{i.name}</strong><div className="tags"><span className="tag">{i.mc_version}</span><span className="tag">{loaderLabel(i.loader)}</span></div><InstallBar id={i.id} /></div>
               <div className="row">
-                <button className="btn primary" onClick={() => setOpen(i)}>Open</button>
+                <PlayButton id={i.id} onError={setError} />
+                <button className="btn" onClick={() => setOpen(i)}>Open</button>
                 <button className="btn" onClick={() => setRenaming(i)}>Rename</button>
                 <button className="btn" onClick={() => duplicate(i)}>Duplicate</button>
                 <button className="btn danger" onClick={() => setDeleting(i)}>Delete</button>
@@ -71,7 +78,7 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
         onConfirm={() => remove(deleting)} onCancel={() => setDeleting(null)} />}
       {renaming && <RenameDialog initial={renaming.name} onCancel={() => setRenaming(null)}
         onSave={async (n) => { await api.rename(renaming.id, n); setRenaming(null); await load(); }} />}
-      {creating && <CreateInstance onClose={() => setCreating(false)} onCreated={() => { setCreating(false); load(); }} />}
+      {creating && <CreateInstance onClose={() => setCreating(false)} onCreated={() => { setCreating(false); load(); refresh(); }} />}
     </>
   );
 }

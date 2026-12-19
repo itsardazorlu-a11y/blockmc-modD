@@ -1,5 +1,6 @@
 //! Isolated instances. Every instance lives in its own directory under
-//! `<root>/instances/<id>/` and nothing is ever shared between instances.
+//! `<root>/instances/<id>/`. Worlds, mods and settings are never shared between instances;
+//! only the read-only, hash-verified game files (libraries, assets, client jars) live in `<root>/shared`.
 use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 use std::{fs, path::{Path, PathBuf}};
@@ -37,6 +38,7 @@ fn slugify(name: &str) -> String {
 
 impl InstanceStore {
     pub fn new(root: impl Into<PathBuf>) -> Self { Self { root: root.into() } }
+    pub fn root(&self) -> &Path { &self.root }
     fn instances_dir(&self) -> PathBuf { self.root.join("instances") }
 
     /// Resolves an instance directory; rejects any id that could escape the root.
@@ -86,6 +88,13 @@ impl InstanceStore {
         if name.is_empty() { return Err(CoreError::EmptyName) }
         let mut cfg = self.get(id)?;
         cfg.name = name.to_string();
+        write_atomic(&self.instance_dir(id)?.join("instance.json"), &serde_json::to_vec_pretty(&cfg)?)?;
+        Ok(cfg)
+    }
+
+    pub fn set_loader_version(&self, id: &str, version: Option<String>) -> Result<InstanceConfig, CoreError> {
+        let mut cfg = self.get(id)?;
+        cfg.loader_version = version;
         write_atomic(&self.instance_dir(id)?.join("instance.json"), &serde_json::to_vec_pretty(&cfg)?)?;
         Ok(cfg)
     }

@@ -1,6 +1,30 @@
-use blockmc_core::{SearchPage, InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectKind, UpdateInfo};
-use std::{path::{Path, PathBuf}, process::Command};
-use tauri::State;
+use blockmc_core::{
+    launcher::{account::{self, Account}, install::{self, InstallProgress, InstallStatus, Launcher, ProgressFn}, java::{self, JavaInstall}, launch, logging},
+    InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectKind, SearchPage, UpdateInfo,
+};
+use serde::Serialize;
+use std::{collections::{HashMap, HashSet, VecDeque}, path::{Path, PathBuf}, process::Command, sync::{Arc, Mutex}};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::oneshot;
+
+const LOG_BUFFER_LINES: usize = 3000;
+
+/// What the launcher is doing right now.
+#[derive(Default)]
+struct Runtime {
+    installing: Mutex<HashSet<String>>,
+    running: Mutex<HashMap<String, RunHandle>>,
+}
+struct RunHandle { kill: Option<oneshot::Sender<()>>, logs: Arc<Mutex<VecDeque<String>>> }
+
+#[derive(Clone, Serialize)]
+struct InstallDone { instance_id: String, ok: bool, error: Option<String> }
+#[derive(Clone, Serialize)]
+struct GameLine { instance_id: String, line: String }
+#[derive(Clone, Serialize)]
+struct GameExit { instance_id: String, code: Option<i32> }
+#[derive(Serialize)]
+struct JavaReport { installs: Vec<JavaInstall>, message: Option<String> }
 
 fn data_root() -> Result<PathBuf, String> {
     dirs::data_dir().map(|d| d.join("BlockMC")).ok_or_else(|| "Could not find your user data folder.".to_string())
@@ -16,8 +40,30 @@ fn load(id: &str) -> Result<(InstanceStore, InstanceConfig), String> {
 fn list_instances() -> Result<Vec<InstanceConfig>, String> { store()?.list().map_err(|e| e.to_string()) }
 
 #[tauri::command]
-fn create_instance(name: String, mc_version: String, loader: Loader) -> Result<InstanceConfig, String> {
-    store()?.create(&name, &mc_version, loader).map_err(|e| e.to_string())
+fn create_instance(app: AppHandle, name: String, mc_version: String, loader: Loader) -> Result<InstanceConfig, String> {
+    let cfg = store()?.create(&name, &mc_version, loader).map_err(|e| e.to_string())?;
+    log("INFO", &format!("created instance '{}' ({} {:?})", cfg.name, cfg.mc_version, cfg.loader));
+    start_install(app, cfg.id.clone());
+    Ok(cfg)
+}
+
+/// Starts (or restarts) downloading the game for an instance. Progress arrives as events.
+#[tauri::command]
+fn install_instance(app: AppHandle, id: String) -> Result<(), String> {
+    store()?.get(&id).map_err(|e| e.to_string())?;
+    start_install(app, id);
+    Ok(())
+}
+
+#[tauri::command]
+fn install_states() -> Result<HashMap<String, InstallStatus>, String> {
+    let s = store()?;
+    let mut out = HashMap::new();
+    for i in s.list().map_err(|e| e.to_string())? {
+        let dir = s.instance_dir(&i.id).map_err(|e| e.to_string())?;
+        out.insert(i.id, install::status(&dir));
+    }
+    Ok(out)
 }
 
 #[tauri::command]
@@ -60,8 +106,11 @@ fn open_data_folder() -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn install_modpack(mr: State<'_, Modrinth>, project_id: String) -> Result<InstanceConfig, String> {
-    mr.install_modpack(&store()?, &project_id).await.map_err(|e| e.to_string())
+async fn install_modpack(app: AppHandle, mr: State<'_, Modrinth>, project_id: String) -> Result<InstanceConfig, String> {
+    let cfg = mr.install_modpack(&store()?, &project_id).await.map_err(|e| e.to_string())?;
+    log("INFO", &format!("installed modpack '{}'", cfg.name));
+    start_install(app, cfg.id.clone());
+    Ok(cfg)
 }
 
 #[tauri::command]
@@ -110,6 +159,145 @@ fn open_instance_folder(id: String) -> Result<(), String> {
     open_path(&dir)
 }
 
+fn log(level: &str, msg: &str) { if let Ok(r) = data_root() { logging::log(&r, level, msg); } }
+
+fn start_install(app: AppHandle, id: String) {
+    {
+        let rt = app.state::<Runtime>();
+        if !rt.installing.lock().unwrap().insert(id.clone()) { return }
+    }
+    tauri::async_runtime::spawn(async move {
+        let result = async {
+            let store = store()?;
+            let a2 = app.clone();
+            let cb: ProgressFn = Arc::new(move |p: InstallProgress| { let _ = a2.emit("install-progress", p); });
+            app.state::<Launcher>().install_game(&store, &id, cb).await.map_err(|e| e.to_string())
+        }.await;
+        app.state::<Runtime>().installing.lock().unwrap().remove(&id);
+        let _ = app.emit("install-done", InstallDone { instance_id: id, ok: result.is_ok(), error: result.err() });
+    });
+}
+
+// ----- Java -----
+
+/// Looks for Java on this PC. Tells the player plainly when there is none.
+#[tauri::command]
+async fn scan_java() -> Result<JavaReport, String> {
+    let installs = tauri::async_runtime::spawn_blocking(java::scan).await.map_err(|e| e.to_string())?;
+    log("INFO", &format!("java scan: {} found ({})", installs.len(), installs.iter().map(|j| format!("{} at {}", j.version, j.path)).collect::<Vec<_>>().join("; ")));
+    let message = installs.is_empty().then(|| "No Java was found on this PC. Minecraft can't run without Java. Install Java 21 or newer (for example from adoptium.net), then press Rescan.".to_string());
+    Ok(JavaReport { installs, message })
+}
+
+// ----- offline account -----
+
+#[tauri::command]
+fn get_account() -> Result<Option<Account>, String> { Ok(account::load(&data_root()?)) }
+
+#[tauri::command]
+fn login_offline(name: String) -> Result<Account, String> {
+    let a = account::login(&data_root()?, &name).map_err(|e| e.to_string())?;
+    log("INFO", &format!("logged in offline as {}", a.username));
+    Ok(a)
+}
+
+#[tauri::command]
+fn logout() -> Result<(), String> { account::logout(&data_root()?).map_err(|e| e.to_string()) }
+
+// ----- play -----
+
+fn push_log(logs: &Mutex<VecDeque<String>>, line: String) {
+    let mut l = logs.lock().unwrap();
+    if l.len() >= LOG_BUFFER_LINES { l.pop_front(); }
+    l.push_back(line);
+}
+
+#[tauri::command]
+async fn play(app: AppHandle, id: String) -> Result<(), String> {
+    let root = data_root()?;
+    let s = store()?;
+    let cfg = s.get(&id).map_err(|e| e.to_string())?;
+    let dir = s.instance_dir(&id).map_err(|e| e.to_string())?;
+    if app.state::<Runtime>().running.lock().unwrap().contains_key(&id) { return Err("This instance is already running.".into()) }
+    match install::status(&dir) {
+        InstallStatus::Ready => {}
+        InstallStatus::Installing => return Err("The game is still downloading. Wait for it to finish.".into()),
+        InstallStatus::Failed { error } => return Err(format!("The game download failed: {error}. Press Retry download.")),
+        InstallStatus::Missing => return Err("The game has not been downloaded yet. Press Install game.".into()),
+    }
+    let acc = account::load(&root).ok_or("Log in first: type your player name.")?;
+    let profile = install::read_profile(&dir).map_err(|e| e.to_string())?;
+    let installs = tauri::async_runtime::spawn_blocking(java::scan).await.map_err(|e| e.to_string())?;
+    let jv = match java::pick(&installs, profile.java_major) {
+        Some(j) => j.clone(),
+        None => {
+            let msg = java::missing_message(profile.java_major, &installs);
+            log("ERROR", &format!("cannot launch '{}': {msg}", cfg.name));
+            return Err(msg);
+        }
+    };
+    let spec = launch::build(&root, &dir, &profile, &acc, &jv, launch::DEFAULT_MEMORY_MB);
+    log("INFO", &format!("launching '{}' as {} with Java {} ({})", cfg.name, acc.username, jv.version, jv.path));
+
+    let logs = Arc::new(Mutex::new(VecDeque::new()));
+    let (tx, rx) = oneshot::channel();
+    app.state::<Runtime>().running.lock().unwrap().insert(id.clone(), RunHandle { kill: Some(tx), logs: logs.clone() });
+    let _ = app.emit("game-started", id.clone());
+
+    let log_file = dir.join("game.log");
+    tauri::async_runtime::spawn(async move {
+        let (a2, id2, logs2) = (app.clone(), id.clone(), logs.clone());
+        let on_line: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |line| {
+            push_log(&logs2, line.clone());
+            let _ = a2.emit("game-line", GameLine { instance_id: id2.clone(), line });
+        });
+        let res = launch::run_game(spec, &log_file, on_line, rx).await;
+        let code = match res {
+            Ok(c) => { log("INFO", &format!("game '{}' exited with code {:?}", cfg.name, c)); c }
+            Err(e) => { log("ERROR", &format!("game '{}' failed to start: {e}", cfg.name)); push_log(&logs, format!("[BlockMC] {e}")); Some(-1) }
+        };
+        // Keep the log buffer so it can still be read after the game closes.
+        app.state::<Runtime>().running.lock().unwrap().remove(&id);
+        app.state::<LastLogs>().0.lock().unwrap().insert(id.clone(), logs);
+        let _ = app.emit("game-exit", GameExit { instance_id: id, code });
+    });
+    Ok(())
+}
+
+#[derive(Default)]
+struct LastLogs(Mutex<HashMap<String, Arc<Mutex<VecDeque<String>>>>>);
+
+#[tauri::command]
+fn stop_game(rt: State<'_, Runtime>, id: String) -> Result<(), String> {
+    if let Some(h) = rt.running.lock().unwrap().get_mut(&id) {
+        if let Some(tx) = h.kill.take() { let _ = tx.send(()); }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn running_games(rt: State<'_, Runtime>) -> Vec<String> { rt.running.lock().unwrap().keys().cloned().collect() }
+
+/// Console output of the current (or last) run of an instance.
+#[tauri::command]
+fn game_logs(rt: State<'_, Runtime>, last: State<'_, LastLogs>, id: String) -> Result<Vec<String>, String> {
+    let live = rt.running.lock().unwrap().get(&id).map(|h| h.logs.clone());
+    let buf = live.or_else(|| last.0.lock().unwrap().get(&id).cloned());
+    if let Some(b) = buf { return Ok(b.lock().unwrap().iter().cloned().collect()) }
+    // After a restart of BlockMC: fall back to the file from the last run.
+    let path = store()?.instance_dir(&id).map_err(|e| e.to_string())?.join("game.log");
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    Ok(lines[lines.len().saturating_sub(LOG_BUFFER_LINES)..].to_vec())
+}
+
+#[tauri::command]
+fn open_logs_folder() -> Result<(), String> {
+    let dir = data_root()?.join("logs");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    open_path(&dir)
+}
+
 fn open_path(p: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")] let prog = "explorer";
     #[cfg(target_os = "macos")] let prog = "open";
@@ -120,7 +308,23 @@ fn open_path(p: &Path) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(Modrinth::new())
+        .manage(Launcher::new())
+        .manage(Runtime::default())
+        .manage(LastLogs::default())
+        .setup(|app| {
+            log("INFO", &format!("BlockMC {} started", env!("CARGO_PKG_VERSION")));
+            // Downloads that were interrupted by closing the app pick up where they stopped.
+            if let Ok(s) = store() {
+                for i in s.list().unwrap_or_default() {
+                    if let Ok(dir) = s.instance_dir(&i.id) {
+                        if install::status(&dir) == InstallStatus::Installing { start_install(app.handle().clone(), i.id); }
+                    }
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
+            install_instance, install_states, scan_java, get_account, login_offline, logout, play, stop_game, running_games, game_logs, open_logs_folder,
             list_instances, create_instance, rename_instance, duplicate_instance, delete_instance, search_mods, install_project,
             search_modpacks, game_versions, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, open_instance_folder
         ])

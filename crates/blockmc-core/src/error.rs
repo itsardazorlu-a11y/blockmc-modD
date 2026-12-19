@@ -28,6 +28,10 @@ pub enum CoreError {
     InvalidProject,
     #[error("filesystem error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Launcher(String),
+    #[error("Usernames must be 3 to 16 characters: letters, numbers and underscores only")]
+    InvalidUsername,
     #[error("invalid data file: {0}")]
     Json(#[from] serde_json::Error),
 }
