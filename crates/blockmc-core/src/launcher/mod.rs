@@ -5,7 +5,9 @@ pub mod install;
 pub mod java;
 pub mod launch;
 pub mod logging;
+pub mod settings;
 
 pub use account::Account;
 pub use install::{InstallProgress, InstallStatus, Launcher, LaunchProfile, ProgressFn};
 pub use java::JavaInstall;
+pub use settings::InstanceSettings;

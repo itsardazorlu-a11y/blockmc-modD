@@ -1,6 +1,6 @@
 //! Builds the Java command line for an instance and runs the game while
 //! streaming everything it prints to the launcher and to `game.log`.
-use crate::{error::CoreError, launcher::{account::Account, install::LaunchProfile, java::JavaInstall}};
+use crate::{error::CoreError, launcher::{account::Account, install::LaunchProfile, java::JavaInstall, settings::InstanceSettings}};
 use std::{io::Write, path::{Path, PathBuf}, process::Stdio, sync::{Arc, Mutex}};
 use tokio::{io::{AsyncBufReadExt, AsyncRead, BufReader}, sync::oneshot};
 
@@ -15,7 +15,8 @@ fn subst(s: &str, vars: &[(&str, String)]) -> String {
     out
 }
 
-pub fn build(root: &Path, inst_dir: &Path, p: &LaunchProfile, acc: &Account, java: &JavaInstall, memory_mb: u32) -> LaunchSpec {
+pub fn build(root: &Path, inst_dir: &Path, p: &LaunchProfile, acc: &Account, java: &JavaInstall, settings: &InstanceSettings) -> LaunchSpec {
+    let memory_mb = settings.memory_mb.unwrap_or(DEFAULT_MEMORY_MB);
     let shared = root.join("shared");
     let libs = shared.join("libraries");
     let sep = if cfg!(windows) { ";" } else { ":" };
@@ -44,10 +45,15 @@ pub fn build(root: &Path, inst_dir: &Path, p: &LaunchProfile, acc: &Account, jav
         ("launcher_name", "BlockMC".into()),
         ("launcher_version", env!("CARGO_PKG_VERSION").into()),
     ];
-    let mut args = vec![format!("-Xmx{memory_mb}M"), "-Xms512M".to_string()];
+    let mut args = vec![format!("-Xmx{memory_mb}M"), format!("-Xms{}M", memory_mb.min(512))];
     args.extend(p.jvm_args.iter().map(|a| subst(a, &vars)));
+    args.extend(settings.extra_jvm_args());
     args.push(p.main_class.clone());
     args.extend(p.game_args.iter().map(|a| subst(a, &vars)));
+    if let (Some(w), Some(h)) = (settings.width, settings.height) {
+        args.extend(["--width".to_string(), w.to_string(), "--height".to_string(), h.to_string()]);
+    }
+    if settings.fullscreen { args.push("--fullscreen".to_string()); }
     LaunchSpec { java: PathBuf::from(&java.path), args, cwd: inst_dir.join("minecraft") }
 }
 
@@ -110,11 +116,16 @@ mod tests {
     fn builds_a_complete_command() {
         let acc = Account { username: "Alex".into(), uuid: "u-u-i-d".into() };
         let java = JavaInstall { path: "/usr/bin/java".into(), version: "21".into(), major: 21, is_64bit: true };
-        let spec = build(Path::new("/r"), Path::new("/r/instances/x"), &profile(), &acc, &java, 2048);
+        let spec = build(Path::new("/r"), Path::new("/r/instances/x"), &profile(), &acc, &java, &InstanceSettings { memory_mb: Some(2048), jvm_args: "-XX:+UseZGC".into(), width: Some(1280), height: Some(720), fullscreen: true, ..Default::default() });
         assert_eq!(spec.args[0], "-Xmx2048M");
+        assert!(spec.args.contains(&"-XX:+UseZGC".to_string()));
+        let tail = &spec.args[spec.args.len() - 5..];
+        assert_eq!(tail, ["--width", "1280", "--height", "720", "--fullscreen"]);
         assert!(spec.args.iter().all(|a| !a.contains("${")), "{:?}", spec.args);
         let i = spec.args.iter().position(|a| a == "net.fabricmc.loader.impl.launch.knot.KnotClient").unwrap();
         assert_eq!(&spec.args[i + 1..i + 5], ["--username", "Alex", "--uuid", "u-u-i-d"]);
+        let zgc = spec.args.iter().position(|a| a == "-XX:+UseZGC").unwrap();
+        assert!(zgc < i, "extra JVM flags must come before the main class");
         let cp = spec.args.iter().position(|a| a == "-cp").unwrap() + 1;
         assert!(spec.args[cp].contains("b.jar") && spec.args[cp].ends_with("1.21.1.jar"));
         assert_eq!(spec.cwd, Path::new("/r/instances/x/minecraft"));

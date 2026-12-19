@@ -12,6 +12,8 @@ export interface InstallProgress { instance_id: string; stage: string; file: str
 export interface Account { username: string; uuid: string }
 export interface JavaInstall { path: string; version: string; major: number; is_64bit: boolean }
 export interface JavaReport { installs: JavaInstall[]; message: string | null }
+export interface AccountList { active: string | null; accounts: Account[] }
+export interface InstanceSettings { memory_mb: number | null; java_path: string | null; jvm_args: string; width: number | null; height: number | null; fullscreen: boolean }
 export type Fetcher = (query: string, sort: string, offset: number, limit: number) => Promise<SearchPage>;
 
 export const api = {
@@ -38,6 +40,11 @@ export const api = {
   scanJava: () => invoke<JavaReport>("scan_java"),
   account: () => invoke<Account | null>("get_account"),
   login: (name: string) => invoke<Account>("login_offline", { name }),
+  accounts: () => invoke<AccountList>("list_accounts"),
+  switchAccount: (name: string) => invoke<Account>("switch_account", { name }),
+  removeAccount: (name: string) => invoke<void>("remove_account", { name }),
+  getSettings: (id: string) => invoke<InstanceSettings>("get_settings", { id }),
+  saveSettings: (id: string, settings: InstanceSettings) => invoke<InstanceSettings>("save_settings", { id, settings }),
   logout: () => invoke<void>("logout"),
   play: (id: string) => invoke<void>("play", { id }),
   stopGame: (id: string) => invoke<void>("stop_game", { id }),

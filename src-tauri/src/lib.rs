@@ -1,5 +1,5 @@
 use blockmc_core::{
-    launcher::{account::{self, Account}, install::{self, InstallProgress, InstallStatus, Launcher, ProgressFn}, java::{self, JavaInstall}, launch, logging},
+    launcher::{account::{self, Account, AccountList}, settings::{self, InstanceSettings}, install::{self, InstallProgress, InstallStatus, Launcher, ProgressFn}, java::{self, JavaInstall}, launch, logging},
     InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectKind, SearchPage, UpdateInfo,
 };
 use serde::Serialize;
@@ -202,6 +202,37 @@ fn login_offline(name: String) -> Result<Account, String> {
 }
 
 #[tauri::command]
+fn list_accounts() -> Result<AccountList, String> { Ok(account::list(&data_root()?)) }
+
+#[tauri::command]
+fn switch_account(name: String) -> Result<Account, String> {
+    let a = account::switch(&data_root()?, &name).map_err(|e| e.to_string())?;
+    log("INFO", &format!("switched to account {}", a.username));
+    Ok(a)
+}
+
+#[tauri::command]
+fn remove_account(name: String) -> Result<(), String> {
+    log("INFO", &format!("removed account {name}"));
+    account::remove(&data_root()?, &name).map_err(|e| e.to_string())
+}
+
+// ----- per-instance settings -----
+
+#[tauri::command]
+fn get_settings(id: String) -> Result<InstanceSettings, String> {
+    Ok(settings::load(&store()?.instance_dir(&id).map_err(|e| e.to_string())?))
+}
+
+#[tauri::command]
+fn save_settings(id: String, settings: InstanceSettings) -> Result<InstanceSettings, String> {
+    let dir = store()?.instance_dir(&id).map_err(|e| e.to_string())?;
+    let saved = settings::save(&dir, &settings).map_err(|e| e.to_string())?;
+    log("INFO", &format!("saved settings for instance {id}"));
+    Ok(saved)
+}
+
+#[tauri::command]
 fn logout() -> Result<(), String> { account::logout(&data_root()?).map_err(|e| e.to_string()) }
 
 // ----- play -----
@@ -227,16 +258,29 @@ async fn play(app: AppHandle, id: String) -> Result<(), String> {
     }
     let acc = account::load(&root).ok_or("Log in first: type your player name.")?;
     let profile = install::read_profile(&dir).map_err(|e| e.to_string())?;
+    let opts = settings::load(&dir);
     let installs = tauri::async_runtime::spawn_blocking(java::scan).await.map_err(|e| e.to_string())?;
-    let jv = match java::pick(&installs, profile.java_major) {
-        Some(j) => j.clone(),
+    let chosen = match opts.java_path.clone() {
+        Some(path) => {
+            // The player picked a specific Java for this instance: check it really works and is new enough.
+            let j = tauri::async_runtime::spawn_blocking(move || java::probe_path(&path)).await.map_err(|e| e.to_string())?
+                .ok_or("The Java you chose for this instance could not be started. Pick another one in the instance's Settings tab.")?;
+            if j.major < profile.java_major {
+                return Err(format!("This version of Minecraft needs Java {} or newer, but the Java chosen for this instance is Java {}. Change it in the instance's Settings tab.", profile.java_major, j.major));
+            }
+            Some(j)
+        }
+        None => java::pick(&installs, profile.java_major).cloned(),
+    };
+    let jv = match chosen {
+        Some(j) => j,
         None => {
             let msg = java::missing_message(profile.java_major, &installs);
             log("ERROR", &format!("cannot launch '{}': {msg}", cfg.name));
             return Err(msg);
         }
     };
-    let spec = launch::build(&root, &dir, &profile, &acc, &jv, launch::DEFAULT_MEMORY_MB);
+    let spec = launch::build(&root, &dir, &profile, &acc, &jv, &opts);
     log("INFO", &format!("launching '{}' as {} with Java {} ({})", cfg.name, acc.username, jv.version, jv.path));
 
     let logs = Arc::new(Mutex::new(VecDeque::new()));
@@ -324,7 +368,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            install_instance, install_states, scan_java, get_account, login_offline, logout, play, stop_game, running_games, game_logs, open_logs_folder,
+            install_instance, install_states, scan_java, get_account, login_offline, logout, list_accounts, switch_account, remove_account, get_settings, save_settings, play, stop_game, running_games, game_logs, open_logs_folder,
             list_instances, create_instance, rename_instance, duplicate_instance, delete_instance, search_mods, install_project,
             search_modpacks, game_versions, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, open_instance_folder
         ])

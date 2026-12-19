@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Account, api } from "./api";
+import { Account, AccountList, api } from "./api";
 import Login from "./components/Login";
 import { LauncherProvider, useLauncher } from "./launcher";
 import Library from "./pages/Library";
@@ -12,10 +12,13 @@ const NAV: { id: Page; label: string }[] = [
   { id: "library", label: "Library" }, { id: "discover", label: "Discover" }, { id: "downloads", label: "Downloads" }, { id: "settings", label: "Settings" },
 ];
 
-function Shell({ account, onLogout }: { account: Account; onLogout: () => void }) {
+function Shell({ account, onChange, onLogout }: { account: Account; onChange: (a: Account) => void; onLogout: () => void }) {
   const [page, setPage] = useState<Page>("library");
   const [theme, setTheme] = useState<"dark" | "light">(() => (localStorage.getItem("theme") as "dark" | "light") ?? "dark");
   const { status } = useLauncher();
+  const [list, setList] = useState<AccountList>({ active: account.username, accounts: [account] });
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { api.accounts().then(setList).catch(() => {}); }, [account]);
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("theme", theme); }, [theme]);
   const active = Object.values(status).filter((s) => s.state === "installing").length;
 
@@ -30,8 +33,11 @@ function Shell({ account, onLogout }: { account: Account; onLogout: () => void }
         ))}
         <div className="acct">
           <div className="meta">Playing as</div>
-          <strong>{account.username}</strong>
-          <button className="btn" onClick={() => api.logout().then(onLogout)}>Log out</button>
+          <select className="field" aria-label="Account" value={account.username} onChange={(e) => api.switchAccount(e.target.value).then(onChange)}>
+            {list.accounts.map((a) => <option key={a.username} value={a.username}>{a.username}</option>)}
+          </select>
+          <button className="btn" onClick={() => setAdding(true)}>Add account</button>
+          <button className="btn" onClick={async () => { await api.logout(); const l = await api.accounts(); const next = l.accounts.find((a) => a.username === l.active); next ? onChange(next) : onLogout(); }}>Log out</button>
         </div>
       </nav>
       <main className="main"><div className="content">
@@ -40,6 +46,7 @@ function Shell({ account, onLogout }: { account: Account; onLogout: () => void }
         {page === "downloads" && <Downloads />}
         {page === "settings" && <Settings theme={theme} setTheme={setTheme} />}
       </div></main>
+      {adding && <Login onCancel={() => setAdding(false)} onDone={(a) => { setAdding(false); onChange(a); }} />}
     </div>
   );
 }
@@ -52,5 +59,5 @@ export default function App() {
   }, []);
   if (account === undefined) return null;
   if (account === null) return <Login onDone={setAccount} />;
-  return <LauncherProvider><Shell account={account} onLogout={() => setAccount(null)} /></LauncherProvider>;
+  return <LauncherProvider><Shell account={account} onChange={setAccount} onLogout={() => setAccount(null)} /></LauncherProvider>;
 }

@@ -80,6 +80,9 @@ fn probe(path: &Path) -> Option<JavaInstall> {
     Some(JavaInstall { path: path.to_string_lossy().into_owned(), major: parse_major(&version)?, version, is_64bit })
 }
 
+/// Checks one specific Java executable chosen by the player.
+pub fn probe_path(path: &str) -> Option<JavaInstall> { probe(Path::new(path)) }
+
 /// Looks in JAVA_HOME, PATH and the usual install folders. Newest version first.
 pub fn scan() -> Vec<JavaInstall> {
     let mut seen = HashSet::new();

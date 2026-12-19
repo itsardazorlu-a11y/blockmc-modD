@@ -3,13 +3,14 @@ import { api, Instance, InstalledMod, Kind, loaderLabel, UpdateInfo } from "../a
 import Browse from "../components/Browse";
 import { ConfirmDialog } from "../components/Dialogs";
 import GameLog from "../components/GameLog";
+import InstanceSettingsForm from "../components/InstanceSettingsForm";
 import InstallBar from "../components/InstallBar";
 import PlayButton from "../components/PlayButton";
 
-type Tab = "installed" | "logs" | Kind;
+type Tab = "installed" | "logs" | "settings" | Kind;
 const TABS: { id: Tab; label: string }[] = [
   { id: "installed", label: "Installed" }, { id: "mod", label: "Mods" },
-  { id: "resourcepack", label: "Resource packs" }, { id: "shader", label: "Shader packs" }, { id: "logs", label: "Logs" },
+  { id: "resourcepack", label: "Resource packs" }, { id: "shader", label: "Shader packs" }, { id: "logs", label: "Logs" }, { id: "settings", label: "Settings" },
 ];
 
 export default function InstancePage({ instance, onBack }: { instance: Instance; onBack: () => void }) {
@@ -51,7 +52,7 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
         message={`${confirm.deps.join(", ")} ${confirm.deps.length === 1 ? "needs" : "need"} this to work. Removing it may stop ${confirm.deps.length === 1 ? "that mod" : "those mods"} from loading.`}
         onCancel={() => setConfirm(null)}
         onConfirm={() => { const c = confirm; setConfirm(null); work(c.m.project_id, async () => { await api.uninstall(instance.id, c.m.project_id); return `${c.m.title} removed.`; }); }} />}
-      {tab === "logs" ? <GameLog id={instance.id} /> : tab === "installed" ? (
+      {tab === "settings" ? <InstanceSettingsForm id={instance.id} /> : tab === "logs" ? <GameLog id={instance.id} /> : tab === "installed" ? (
         <>
           <div className="row" style={{ justifyContent: "flex-start", marginBottom: 16 }}>
             <button className="btn" disabled={busy.has("check") || installed.length === 0}
