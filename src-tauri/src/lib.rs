@@ -24,7 +24,7 @@ struct GameLine { instance_id: String, line: String }
 #[derive(Clone, Serialize)]
 struct GameExit { instance_id: String, code: Option<i32> }
 #[derive(Serialize)]
-struct JavaReport { installs: Vec<JavaInstall>, message: Option<String>, manual: Vec<String> }
+struct JavaReport { installs: Vec<JavaInstall>, message: Option<String>, manual: Vec<String>, default: Option<String> }
 
 fn data_root() -> Result<PathBuf, String> {
     dirs::data_dir().map(|d| d.join("BlockMC")).ok_or_else(|| "Could not find your user data folder.".to_string())
@@ -189,7 +189,7 @@ async fn scan_java() -> Result<JavaReport, String> {
     let installs = tauri::async_runtime::spawn_blocking(move || java::scan_with(&m2)).await.map_err(|e| e.to_string())?;
     log("INFO", &format!("java scan: {} found ({})", installs.len(), installs.iter().map(|j| format!("{} at {}", j.version, j.path)).collect::<Vec<_>>().join("; ")));
     let message = installs.is_empty().then(|| "No Java was found on this PC. Minecraft can't run without Java. Install Java 21 or newer (for example from adoptium.net), then press Rescan. If Java is installed in an unusual place, use Add Java to point to it.".to_string());
-    Ok(JavaReport { installs, message, manual })
+    Ok(JavaReport { installs, message, manual, default: java::load_default(&root) })
 }
 
 /// Adds a Java the scan missed. `path` is the java file or the Java folder.
@@ -199,6 +199,26 @@ async fn add_java(path: String) -> Result<JavaInstall, String> {
     let j = tauri::async_runtime::spawn_blocking(move || java::add_extra(&root, &path)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
     log("INFO", &format!("added Java {} by hand: {}", j.version, j.path));
     Ok(j)
+}
+
+/// Picks the Java all instances use unless they have their own choice. `None` goes back to automatic.
+#[tauri::command]
+async fn set_default_java(path: Option<String>) -> Result<(), String> {
+    let root = data_root()?;
+    let chosen = match path {
+        Some(p) => Some(tauri::async_runtime::spawn_blocking(move || java::probe_path(&p)).await.map_err(|e| e.to_string())?
+            .ok_or("That Java could not be started.")?.path),
+        None => None,
+    };
+    log("INFO", &format!("default Java set to {}", chosen.as_deref().unwrap_or("automatic")));
+    java::set_default(&root, chosen.as_deref()).map_err(|e| e.to_string())
+}
+
+/// The Java version the installed game needs, if it has been installed.
+#[tauri::command]
+fn required_java(id: String) -> Result<Option<u32>, String> {
+    let dir = store()?.instance_dir(&id).map_err(|e| e.to_string())?;
+    Ok(install::read_profile(&dir).ok().map(|p| p.java_major))
 }
 
 #[tauri::command]
@@ -289,7 +309,11 @@ async fn play(app: AppHandle, id: String) -> Result<(), String> {
             }
             Some(j)
         }
-        None => java::pick(&installs, profile.java_major).cloned(),
+        None => {
+            // Not chosen for this instance: use the default Java if it fits, otherwise pick automatically.
+            let default = java::load_default(&root).and_then(|p| java::probe_path(&p)).filter(|j| j.is_64bit && j.major >= profile.java_major);
+            default.or_else(|| java::pick(&installs, profile.java_major).cloned())
+        }
     };
     let jv = match chosen {
         Some(j) => j,
@@ -387,7 +411,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            install_instance, install_states, scan_java, add_java, remove_java, get_account, login_offline, logout, list_accounts, switch_account, remove_account, get_settings, save_settings, play, stop_game, running_games, game_logs, open_logs_folder,
+            install_instance, install_states, scan_java, add_java, remove_java, set_default_java, required_java, get_account, login_offline, logout, list_accounts, switch_account, remove_account, get_settings, save_settings, play, stop_game, running_games, game_logs, open_logs_folder,
             list_instances, create_instance, rename_instance, duplicate_instance, delete_instance, search_mods, install_project,
             search_modpacks, game_versions, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, open_instance_folder
         ])

@@ -149,6 +149,19 @@ fn save_extra(root: &Path, list: &[String]) -> Result<(), crate::error::CoreErro
     Ok(())
 }
 
+/// The Java every instance uses unless it has its own choice (`<root>/java-default.txt`).
+pub fn load_default(root: &Path) -> Option<String> {
+    std::fs::read_to_string(root.join("java-default.txt")).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+pub fn set_default(root: &Path, path: Option<&str>) -> Result<(), crate::error::CoreError> {
+    let file = root.join("java-default.txt");
+    match path {
+        Some(p) => { std::fs::create_dir_all(root)?; std::fs::write(file, p)?; Ok(()) }
+        None => match std::fs::remove_file(file) { Ok(()) => Ok(()), Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()), Err(e) => Err(e.into()) },
+    }
+}
+
 /// Remembers a Java the scan missed. Fails if the path is not a working Java.
 pub fn add_extra(root: &Path, path: &str) -> Result<JavaInstall, crate::error::CoreError> {
     let j = probe_path(path).ok_or_else(|| crate::error::CoreError::Launcher("That does not look like a working Java. Pick the java file itself or the Java folder that contains bin/java.".into()))?;
@@ -229,6 +242,16 @@ mod tests {
         assert!(add_extra(t.path(), "/definitely/not/java").is_err());
         assert!(load_extra(t.path()).is_empty());
         remove_extra(t.path(), "/nothing").unwrap();
+    }
+    #[test]
+    fn default_java_roundtrip() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(load_default(t.path()), None);
+        set_default(t.path(), Some("/x/java")).unwrap();
+        assert_eq!(load_default(t.path()), Some("/x/java".into()));
+        set_default(t.path(), None).unwrap();
+        assert_eq!(load_default(t.path()), None);
+        set_default(t.path(), None).unwrap();
     }
     #[test]
     fn scan_never_panics() { let _ = scan(); }

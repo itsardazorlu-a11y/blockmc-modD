@@ -7,12 +7,14 @@ const num = (v: string): number | null => (v.trim() === "" || Number.isNaN(Numbe
 export default function InstanceSettingsForm({ id }: { id: string }) {
   const [s, setS] = useState<InstanceSettings>(EMPTY);
   const [javas, setJavas] = useState<JavaInstall[]>([]);
+  const [need, setNeed] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     api.getSettings(id).then(setS).catch((e) => setError(String(e)));
     api.scanJava().then((r) => setJavas(r.installs)).catch(() => {});
+    api.requiredJava(id).then(setNeed).catch(() => {});
   }, [id]);
 
   const set = (p: Partial<InstanceSettings>) => { setS((x) => ({ ...x, ...p })); setNote(""); };
@@ -26,10 +28,10 @@ export default function InstanceSettingsForm({ id }: { id: string }) {
     <form className="panel" style={{ alignItems: "stretch" }} onSubmit={(e) => { e.preventDefault(); save(); }}>
       <label className="lab">Memory (GB). Leave empty for the default of 4 GB.
         <input className="field" type="number" min={0.5} step={0.5} placeholder="4" value={gb} onChange={(e) => { const n = num(e.target.value); set({ memory_mb: n === null ? null : Math.round(Number(e.target.value) * 1024) }); }} /></label>
-      <label className="lab">Java
+      <label className="lab">Java{need !== null && <span className="meta"> · this Minecraft version needs Java {need} or newer</span>}
         <select className="field" value={s.java_path ?? ""} onChange={(e) => set({ java_path: e.target.value || null })}>
-          <option value="">Automatic (choose a Java that fits this version)</option>
-          {javas.map((j) => <option key={j.path} value={j.path}>Java {j.major} · {j.path}</option>)}
+          <option value="">Default (the default Java, or automatic if none is set)</option>
+          {javas.map((j) => { const old = need !== null && j.major < need; return <option key={j.path} value={j.path} disabled={old || !j.is_64bit}>Java {j.major} · {j.path}{old ? " (too old for this version)" : !j.is_64bit ? " (32-bit)" : ""}</option>; })}
           {s.java_path && !javas.some((j) => j.path === s.java_path) && <option value={s.java_path}>{s.java_path}</option>}
         </select></label>
       <label className="lab">Extra JVM arguments
