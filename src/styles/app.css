@@ -127,3 +127,18 @@ img.icon { object-fit: cover; background: var(--line); }
 .card.inst { min-width: 0; }
 .card.inst .row { flex-wrap: wrap; }
 .card.inst .row .btn { padding: 8px 12px; }
+
+/* version picker */
+.modal.wide { width: min(680px, 100%); }
+.vrows { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px; }
+.vrow { all: unset; box-sizing: border-box; cursor: pointer; padding: 8px 10px; border-radius: 6px; display: flex; flex-direction: column; gap: 2px; color: var(--text); }
+.vrow:hover { background: var(--card-hi); }
+.vrow[aria-selected="true"] { background: var(--accent-soft); outline: 1px solid var(--accent); }
+.vrow:focus-visible { outline: 2px solid var(--accent); }
+.vtop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vt { border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; background: var(--line); color: var(--text); }
+.vt-release { background: var(--accent-soft); color: var(--accent); }
+.vt-beta { background: rgba(240, 180, 60, .18); color: #e8b23a; }
+.vt-alpha { background: rgba(240, 90, 90, .18); color: #ef6b6b; }
+.vt-latest { background: var(--accent); color: var(--accent-ink); }
+.vt-now { background: transparent; border: 1px solid var(--accent); color: var(--accent); }

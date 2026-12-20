@@ -97,6 +97,30 @@ impl Modrinth {
         Ok(req.send().await?.error_for_status()?.json().await?)
     }
 
+    /// Every version of a project, newest first, including betas and alphas. With an instance the list is
+    /// limited to versions that fit its Minecraft version and loader; without one (modpacks) it is complete.
+    pub async fn list_versions(&self, project_id: &str, scope: Option<(&InstanceConfig, ProjectKind)>) -> Result<Vec<VersionInfo>, CoreError> {
+        let versions: Vec<Version> = match scope {
+            Some((inst, kind)) => self.versions(project_id, inst, kind).await?,
+            None => {
+                if !valid_project_id(project_id) { return Err(CoreError::InvalidProject) }
+                self.http.get(format!("{API}/project/{project_id}/version")).send().await?.error_for_status()?.json().await?
+            }
+        };
+        Ok(versions.iter().map(VersionInfo::from).collect())
+    }
+
+    /// Looks up one exact version and checks it belongs to the project and fits the instance.
+    async fn pinned_version(&self, version_id: &str, project_id: &str, inst: &InstanceConfig, kind: ProjectKind) -> Result<Version, CoreError> {
+        let v = self.version_by_id(version_id).await?;
+        if v.project_id != project_id { return Err(CoreError::Unsupported("That version belongs to a different project.".into())) }
+        let loaders: Vec<&str> = if kind == ProjectKind::Mod { compatible_loaders(inst.loader)? } else { vec![] };
+        if !is_compatible(&v, &inst.mc_version, &loaders) {
+            return Err(CoreError::Unsupported(format!("That version does not support Minecraft {} with this instance's loader.", inst.mc_version)));
+        }
+        Ok(v)
+    }
+
     /// Streams the file to `<name>.part`, hashes while writing, and only keeps it if the SHA-512 matches.
     async fn download(&self, file: &VersionFile, dir: &Path, filename: &str) -> Result<String, CoreError> {
         fs::create_dir_all(dir)?;
@@ -118,6 +142,11 @@ impl Modrinth {
     /// Installs a project plus its required dependencies. Everything is resolved before the first
     /// download, so an incompatible dependency fails the whole install instead of leaving half of it.
     pub async fn install(&self, store: &InstanceStore, inst: &InstanceConfig, project_id: &str, kind: ProjectKind) -> Result<Vec<InstalledMod>, CoreError> {
+        self.install_version(store, inst, project_id, kind, None).await
+    }
+
+    /// Like `install`, but the project itself is installed at the exact version the player chose.
+    pub async fn install_version(&self, store: &InstanceStore, inst: &InstanceConfig, project_id: &str, kind: ProjectKind, version_id: Option<&str>) -> Result<Vec<InstalledMod>, CoreError> {
         let idir = store.instance_dir(&inst.id)?;
         let mut manifest = Manifest::load(&idir)?;
         if manifest.items.iter().any(|i| i.project_id == project_id) { return Err(CoreError::AlreadyInstalled) }
@@ -125,7 +154,8 @@ impl Modrinth {
         let loaders: Vec<&str> = if kind == ProjectKind::Mod { compatible_loaders(inst.loader)? } else { vec![] };
         let mut plan: Vec<(String, Version, Vec<String>)> = vec![];
         let mut seen: HashSet<String> = HashSet::new();
-        let mut queue: Vec<(String, Option<Version>)> = vec![(project_id.to_string(), None)];
+        let root_pin = match version_id { Some(vid) => Some(self.pinned_version(vid, project_id, inst, kind).await?), None => None };
+        let mut queue: Vec<(String, Option<Version>)> = vec![(project_id.to_string(), root_pin)];
         while let Some((pid, pinned)) = queue.pop() {
             if !seen.insert(pid.clone()) { continue }
             if manifest.items.iter().any(|i| i.project_id == pid) { continue }
@@ -177,12 +207,21 @@ impl Modrinth {
 
     /// Installs a Modrinth modpack (.mrpack) into a brand-new instance. If anything fails the new
     /// instance is deleted again, so a broken download never leaves a half-installed pack behind.
-    pub async fn install_modpack(&self, store: &InstanceStore, project_id: &str) -> Result<InstanceConfig, CoreError> {
+    pub async fn install_modpack(&self, store: &InstanceStore, project_id: &str, version_id: Option<&str>) -> Result<InstanceConfig, CoreError> {
         if !valid_project_id(project_id) { return Err(CoreError::InvalidProject) }
         let title = self.project_title(project_id).await?;
-        let versions: Vec<Version> = self.http.get(format!("{API}/project/{project_id}/version"))
-            .send().await?.error_for_status()?.json().await?;
-        let v = pick_version(&versions).ok_or_else(|| CoreError::NoCompatibleVersion(title.clone()))?.clone();
+        let v = match version_id {
+            Some(vid) => {
+                let v = self.version_by_id(vid).await?;
+                if v.project_id != project_id { return Err(CoreError::Unsupported("That version belongs to a different modpack.".into())) }
+                v
+            }
+            None => {
+                let versions: Vec<Version> = self.http.get(format!("{API}/project/{project_id}/version"))
+                    .send().await?.error_for_status()?.json().await?;
+                pick_version(&versions).ok_or_else(|| CoreError::NoCompatibleVersion(title.clone()))?.clone()
+            }
+        };
         let file = pick_primary(&v).ok_or_else(|| CoreError::NoCompatibleVersion(title.clone()))?;
         ensure_trusted_url(&file.url)?;
         let filename = safe_name_with_ext(&file.filename, ".mrpack")?;
@@ -278,12 +317,23 @@ impl Modrinth {
     }
 
     pub async fn update(&self, store: &InstanceStore, inst: &InstanceConfig, project_id: &str) -> Result<(), CoreError> {
+        self.change_version(store, inst, project_id, None).await
+    }
+
+    /// Switches an installed project to the newest version (`None`) or to any version the player picks,
+    /// older ones included, so a mod can be rolled back too.
+    pub async fn change_version(&self, store: &InstanceStore, inst: &InstanceConfig, project_id: &str, version_id: Option<&str>) -> Result<(), CoreError> {
         let idir = store.instance_dir(&inst.id)?;
         let mut manifest = Manifest::load(&idir)?;
         let pos = manifest.items.iter().position(|i| i.project_id == project_id).ok_or(CoreError::NotFound)?;
         let old = manifest.items[pos].clone();
-        let versions = self.versions(project_id, inst, old.kind).await?;
-        let v = pick_version(&versions).ok_or_else(|| CoreError::NoCompatibleVersion(old.title.clone()))?.clone();
+        let v = match version_id {
+            Some(vid) => self.pinned_version(vid, project_id, inst, old.kind).await?,
+            None => {
+                let versions = self.versions(project_id, inst, old.kind).await?;
+                pick_version(&versions).ok_or_else(|| CoreError::NoCompatibleVersion(old.title.clone()))?.clone()
+            }
+        };
         if v.id == old.version_id { return Ok(()) }
         let file = pick_primary(&v).ok_or_else(|| CoreError::NoCompatibleVersion(old.title.clone()))?;
         ensure_trusted_url(&file.url)?;

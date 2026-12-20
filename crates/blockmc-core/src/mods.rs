@@ -23,12 +23,38 @@ pub struct Dependency { pub project_id: Option<String>, #[serde(default)] pub ve
 pub struct Version {
     pub id: String,
     pub project_id: String,
+    #[serde(default)] pub name: String,
     #[serde(default)] pub version_number: String,
     #[serde(default)] pub version_type: String,
+    #[serde(default)] pub date_published: String,
     #[serde(default)] pub game_versions: Vec<String>,
     #[serde(default)] pub loaders: Vec<String>,
     #[serde(default)] pub files: Vec<VersionFile>,
     #[serde(default)] pub dependencies: Vec<Dependency>,
+}
+
+/// One downloadable version of a project, as shown in the version picker.
+#[derive(Debug, Clone, Serialize)]
+pub struct VersionInfo {
+    pub id: String,
+    pub name: String,
+    pub version_number: String,
+    /// "release", "beta" or "alpha"
+    pub version_type: String,
+    pub game_versions: Vec<String>,
+    pub loaders: Vec<String>,
+    pub date_published: String,
+    pub filename: Option<String>,
+}
+
+impl From<&Version> for VersionInfo {
+    fn from(v: &Version) -> Self {
+        Self {
+            id: v.id.clone(), name: v.name.clone(), version_number: v.version_number.clone(), version_type: v.version_type.clone(),
+            game_versions: v.game_versions.clone(), loaders: v.loaders.clone(), date_published: v.date_published.clone(),
+            filename: pick_primary(v).map(|f| f.filename.clone()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -284,5 +310,23 @@ mod tests {
     fn vanilla_has_no_mod_loaders() {
         assert!(compatible_loaders(Loader::Vanilla).is_err());
         assert_eq!(compatible_loaders(Loader::Quilt).unwrap(), vec!["quilt", "fabric"]);
+    }
+}
+
+#[cfg(test)]
+mod version_info_tests {
+    use super::*;
+
+    #[test]
+    fn version_info_carries_type_games_and_primary_file() {
+        let v: Version = serde_json::from_str(r#"{"id":"v1","project_id":"p","name":"Big Update","version_number":"2.0.0-beta.1","version_type":"beta",
+            "date_published":"2026-12-01T10:00:00Z","game_versions":["1.21.1","1.21"],"loaders":["fabric"],
+            "files":[{"hashes":{"sha512":"aa"},"url":"https://cdn.modrinth.com/a.jar","filename":"a-extra.jar","primary":false},
+                     {"hashes":{"sha512":"bb"},"url":"https://cdn.modrinth.com/b.jar","filename":"b.jar","primary":true}]}"#).unwrap();
+        let i = VersionInfo::from(&v);
+        assert_eq!((i.version_type.as_str(), i.version_number.as_str(), i.name.as_str()), ("beta", "2.0.0-beta.1", "Big Update"));
+        assert_eq!(i.game_versions, vec!["1.21.1", "1.21"]);
+        assert_eq!(i.filename.as_deref(), Some("b.jar"));
+        assert_eq!(i.date_published, "2026-12-01T10:00:00Z");
     }
 }

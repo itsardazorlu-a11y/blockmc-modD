@@ -1,6 +1,6 @@
 use blockmc_core::{
     launcher::{account::{self, Account, AccountList}, settings::{self, InstanceSettings}, install::{self, InstallProgress, InstallStatus, Launcher, ProgressFn}, java::{self, JavaInstall}, launch, logging},
-    InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectKind, SearchPage, UpdateInfo,
+    InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectKind, SearchPage, UpdateInfo, VersionInfo,
 };
 use serde::Serialize;
 use std::{collections::{HashMap, HashSet, VecDeque}, path::{Path, PathBuf}, process::Command, sync::{Arc, Mutex}};
@@ -106,17 +106,17 @@ fn open_data_folder() -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn install_modpack(app: AppHandle, mr: State<'_, Modrinth>, project_id: String) -> Result<InstanceConfig, String> {
-    let cfg = mr.install_modpack(&store()?, &project_id).await.map_err(|e| e.to_string())?;
+async fn install_modpack(app: AppHandle, mr: State<'_, Modrinth>, project_id: String, version_id: Option<String>) -> Result<InstanceConfig, String> {
+    let cfg = mr.install_modpack(&store()?, &project_id, version_id.as_deref()).await.map_err(|e| e.to_string())?;
     log("INFO", &format!("installed modpack '{}'", cfg.name));
     start_install(app, cfg.id.clone());
     Ok(cfg)
 }
 
 #[tauri::command]
-async fn install_project(mr: State<'_, Modrinth>, instance_id: String, project_id: String, kind: ProjectKind) -> Result<Vec<InstalledMod>, String> {
+async fn install_project(mr: State<'_, Modrinth>, instance_id: String, project_id: String, kind: ProjectKind, version_id: Option<String>) -> Result<Vec<InstalledMod>, String> {
     let (s, inst) = load(&instance_id)?;
-    mr.install(&s, &inst, &project_id, kind).await.map_err(|e| e.to_string())
+    mr.install_version(&s, &inst, &project_id, kind, version_id.as_deref()).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -150,6 +150,25 @@ async fn check_updates(mr: State<'_, Modrinth>, instance_id: String) -> Result<V
 async fn update_project(mr: State<'_, Modrinth>, instance_id: String, project_id: String) -> Result<(), String> {
     let (s, inst) = load(&instance_id)?;
     mr.update(&s, &inst, &project_id).await.map_err(|e| e.to_string())
+}
+
+/// Every version of a mod or modpack, including betas and alphas, for the version picker.
+/// With an instance it only lists versions that fit that instance.
+#[tauri::command]
+async fn project_versions(mr: State<'_, Modrinth>, instance_id: Option<String>, project_id: String, kind: Option<ProjectKind>) -> Result<Vec<VersionInfo>, String> {
+    match instance_id {
+        Some(id) => { let (_, inst) = load(&id)?; mr.list_versions(&project_id, Some((&inst, kind.unwrap_or(ProjectKind::Mod)))).await.map_err(|e| e.to_string()) }
+        None => mr.list_versions(&project_id, None).await.map_err(|e| e.to_string()),
+    }
+}
+
+/// Switches an installed mod, resource pack or shader to the exact version the player picked.
+#[tauri::command]
+async fn set_project_version(mr: State<'_, Modrinth>, instance_id: String, project_id: String, version_id: String) -> Result<(), String> {
+    let (s, inst) = load(&instance_id)?;
+    mr.change_version(&s, &inst, &project_id, Some(&version_id)).await.map_err(|e| e.to_string())?;
+    log("INFO", &format!("instance {instance_id}: {project_id} switched to version {version_id}"));
+    Ok(())
 }
 
 #[tauri::command]
@@ -413,7 +432,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             install_instance, install_states, scan_java, add_java, remove_java, set_default_java, required_java, get_account, login_offline, logout, list_accounts, switch_account, remove_account, get_settings, save_settings, play, stop_game, running_games, game_logs, open_logs_folder,
             list_instances, create_instance, rename_instance, duplicate_instance, delete_instance, search_mods, install_project,
-            search_modpacks, game_versions, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, open_instance_folder
+            search_modpacks, game_versions, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, project_versions, set_project_version, open_instance_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running BlockMC");
