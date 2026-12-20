@@ -11,7 +11,7 @@ export type InstallStatus = { state: "missing" | "installing" | "ready" } | { st
 export interface InstallProgress { instance_id: string; stage: string; file: string; done_bytes: number; total_bytes: number; files_done: number; files_total: number; speed_bps: number; eta_secs: number | null }
 export interface Account { username: string; uuid: string }
 export interface JavaInstall { path: string; version: string; major: number; is_64bit: boolean }
-export interface JavaReport { installs: JavaInstall[]; message: string | null }
+export interface JavaReport { installs: JavaInstall[]; message: string | null; manual: string[] }
 export interface AccountList { active: string | null; accounts: Account[] }
 export interface InstanceSettings { memory_mb: number | null; java_path: string | null; jvm_args: string; width: number | null; height: number | null; fullscreen: boolean }
 export type Fetcher = (query: string, sort: string, offset: number, limit: number) => Promise<SearchPage>;
@@ -38,6 +38,8 @@ export const api = {
   installInstance: (id: string) => invoke<void>("install_instance", { id }),
   installStates: () => invoke<Record<string, InstallStatus>>("install_states"),
   scanJava: () => invoke<JavaReport>("scan_java"),
+  addJava: (path: string) => invoke<JavaInstall>("add_java", { path }),
+  removeJava: (path: string) => invoke<void>("remove_java", { path }),
   account: () => invoke<Account | null>("get_account"),
   login: (name: string) => invoke<Account>("login_offline", { name }),
   accounts: () => invoke<AccountList>("list_accounts"),
