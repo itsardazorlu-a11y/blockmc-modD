@@ -124,3 +124,6 @@ img.icon { object-fit: cover; background: var(--line); }
 .logbox { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s-3); height: 420px; overflow: auto; margin: 0; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
 .login { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); padding: var(--s-4); }
 .path-s { word-break: break-all; }
+.card.inst { min-width: 0; }
+.card.inst .row { flex-wrap: wrap; }
+.card.inst .row .btn { padding: 8px 12px; }
