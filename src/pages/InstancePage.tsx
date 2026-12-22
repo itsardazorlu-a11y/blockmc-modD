@@ -4,7 +4,7 @@ import Browse from "../components/Browse";
 import { ConfirmDialog } from "../components/Dialogs";
 import GameLog from "../components/GameLog";
 import InstanceSettingsForm from "../components/InstanceSettingsForm";
-import ProjectVersionPicker from "../components/ProjectVersionPicker";
+import ProjectDetail from "../components/ProjectDetail";
 import InstallBar from "../components/InstallBar";
 import PlayButton from "../components/PlayButton";
 
@@ -21,7 +21,7 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
-  const [pick, setPick] = useState<{ type: "install"; hit: Hit; kind: Kind } | { type: "change"; m: InstalledMod } | null>(null);
+  const [pick, setPick] = useState<{ type: "install"; hit: Hit; kind: Kind; tab: "about" | "download" } | { type: "change"; m: InstalledMod } | null>(null);
   const [confirm, setConfirm] = useState<{ m: InstalledMod; deps: string[] } | null>(null);
 
   const reload = useCallback(() => api.installed(instance.id).then(setInstalled).catch((e) => setError(String(e))), [instance.id]);
@@ -50,12 +50,14 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
       {error && <p className="err">{error}</p>}
       {note && <p className="ok">{note}</p>}
 
-      {pick && <ProjectVersionPicker
-        title={pick.type === "install" ? `Choose a version of ${pick.hit.title}` : `Change the version of ${pick.m.title}`}
+      {pick && <ProjectDetail
+        project={pick.type === "install" ? pick.hit : pick.m}
+        instanceId={instance.id}
+        kind={pick.type === "install" ? pick.kind : pick.m.kind}
+        startTab={pick.type === "install" ? pick.tab : "download"}
         confirmLabel={pick.type === "install" ? "Install this version" : "Switch to this version"}
         currentId={pick.type === "change" ? pick.m.version_id : undefined}
-        load={() => pick.type === "install" ? api.projectVersions(pick.hit.project_id, instance.id, pick.kind) : api.projectVersions(pick.m.project_id, instance.id, pick.m.kind)}
-        onCancel={() => setPick(null)}
+        onClose={() => setPick(null)}
         onPick={(v) => {
           const p = pick; setPick(null);
           if (p.type === "install") {
@@ -75,24 +77,28 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
               onClick={() => work("check", async () => { const u = await api.checkUpdates(instance.id); setUpdates(u); return u.length ? `${u.length} update(s) available.` : "Everything is up to date."; })}>
               {busy.has("check") ? "Checking…" : "Check for updates"}
             </button>
+            <button className="btn" disabled={busy.has("scan")}
+              onClick={() => work("scan", async () => { const r = await api.scanInstance(instance.id); return r.added === 0 ? "Scan finished. Nothing new: every file in the mods, resource packs and shader packs folders is already in the list." : `Scan finished: found ${r.added} new file${r.added === 1 ? "" : "s"}. ${r.recognized} recognised on Modrinth${r.unknown ? `, ${r.unknown} not on Modrinth (listed by file name)` : ""}.`; })}>
+              {busy.has("scan") ? "Scanning…" : "Scan folders"}
+            </button>
             <button className="btn" disabled={busy.has("deps") || installed.length === 0}
               onClick={() => work("deps", async () => { const r = await api.repairDeps(instance.id); return r.length ? `Installed missing dependencies: ${r.map((m) => m.title).join(", ")}.` : "No missing dependencies. Everything these mods need is installed."; })}>
               {busy.has("deps") ? "Checking…" : "Fix missing dependencies"}
             </button>
           </div>
           {installed.length === 0 ? (
-            <div className="empty"><h2>Nothing installed</h2><p>Open the Mods, Resource packs or Shader packs tab to add some.</p></div>
+            <div className="empty"><h2>Nothing installed</h2><p>Open the Mods, Resource packs or Shader packs tab to add some. Added files by hand or with a modpack? Press Scan folders.</p></div>
           ) : (
             <div className="list">
               {installed.map((m) => {
                 const up = updates.find((u) => u.project_id === m.project_id);
                 return (
                   <div className="card inst" key={m.project_id}>
-                    <div className="grow"><strong>{m.title}</strong><div className="meta">{m.version_number} · {m.kind} · {m.filename}</div></div>
+                    <div className="grow"><strong>{m.title}</strong><div className="meta">{m.project_id.startsWith("local-") ? "Not on Modrinth" : m.version_number} · {m.kind} · {m.filename}</div></div>
                     {up && <button className="btn primary" disabled={busy.has(m.project_id)}
                       onClick={() => work(m.project_id, async () => { await api.update(instance.id, m.project_id); setUpdates((x) => x.filter((u) => u.project_id !== m.project_id)); return `${m.title} updated to ${up.latest}.`; })}>
                       Update to {up.latest}</button>}
-                    <button className="btn" disabled={busy.has(m.project_id)} onClick={() => setPick({ type: "change", m })}>Version…</button>
+                    {!m.project_id.startsWith("local-") && <button className="btn" disabled={busy.has(m.project_id)} onClick={() => setPick({ type: "change", m })}>Version…</button>}
                     <button className="btn danger" disabled={busy.has(m.project_id)}
                       onClick={() => work(m.project_id, async () => {
                         const deps = await api.dependents(instance.id, m.project_id);
@@ -112,14 +118,11 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
           hint={`Search ${TABS.find((t) => t.id === tab)!.label.toLowerCase()} for Minecraft ${instance.mc_version}`}
           extraKey={`${instance.id}:${tab}`}
           fetchPage={(q, s, o, l) => api.search(instance.id, tab as Kind, q, s, o, l)}
+          onOpen={(h) => setPick({ type: "install", hit: h, kind: tab as Kind, tab: "about" })}
           action={(h) => isInstalled(h.project_id)
             ? <span className="meta">✓ Installed</span>
-            : <div className="row">
-                <button className="btn primary" disabled={busy.has(h.project_id)}
-                  onClick={() => work(h.project_id, async () => { const r = await api.install(instance.id, h.project_id, tab as Kind); return r.length > 1 ? `Installed ${h.title} and its required dependencies: ${r.slice(1).map((m) => m.title).join(", ")}.` : `Installed ${h.title}.`; })}>
-                  {busy.has(h.project_id) ? "Installing…" : "Install"}</button>
-                <button className="btn" disabled={busy.has(h.project_id)} onClick={() => setPick({ type: "install", hit: h, kind: tab as Kind })}>Versions…</button>
-              </div>}
+            : <button className="btn primary" disabled={busy.has(h.project_id)} onClick={() => setPick({ type: "install", hit: h, kind: tab as Kind, tab: "download" })}>
+                {busy.has(h.project_id) ? "Installing…" : "Install"}</button>}
         />
       )}
     </>

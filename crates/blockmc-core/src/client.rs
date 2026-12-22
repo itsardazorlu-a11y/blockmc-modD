@@ -1,8 +1,9 @@
 //! Modrinth API client and the install / update workflows built on mods.rs.
 use crate::{error::CoreError, instance::{InstanceConfig, InstanceStore}, modpack, mods::*};
 use serde::{Deserialize, Serialize};
+use sha1::Sha1;
 use sha2::{Digest, Sha512};
-use std::{collections::HashSet, fs, io::Write, path::Path};
+use std::{collections::{HashMap, HashSet}, fs, io::{Read, Write}, path::{Path, PathBuf}};
 
 const API: &str = "https://api.modrinth.com/v2";
 const UA: &str = concat!("blockmc/", env!("CARGO_PKG_VERSION"), " (github.com/itsardazorlu-a11y/BlockMc)");
@@ -20,6 +21,69 @@ pub struct Hit {
     #[serde(default)] pub follows: u64,
     #[serde(default)] pub categories: Vec<String>,
 }
+/// Everything the project page shows besides the version list.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectDetails {
+    pub id: String,
+    #[serde(default)] pub slug: String,
+    #[serde(default)] pub title: String,
+    #[serde(default)] pub description: String,
+    /// The long description, written in Markdown.
+    #[serde(default)] pub body: String,
+    #[serde(default)] pub icon_url: Option<String>,
+    #[serde(default)] pub downloads: u64,
+    #[serde(default)] pub followers: u64,
+    #[serde(default)] pub categories: Vec<String>,
+    #[serde(default)] pub game_versions: Vec<String>,
+    #[serde(default)] pub loaders: Vec<String>,
+    #[serde(default)] pub project_type: String,
+}
+
+/// What a scan of an instance's folders found.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ScanReport {
+    /// New entries added to the installed list.
+    pub added: usize,
+    /// Of those, files recognised on Modrinth (they get a real name, version and can be updated).
+    pub recognized: usize,
+    /// Of those, files Modrinth does not know (kept under their file name).
+    pub unknown: usize,
+}
+
+#[derive(Deserialize)]
+struct ProjectTitle { id: String, title: String }
+
+struct Found { kind: ProjectKind, filename: String, sha1: String, sha512: String }
+
+/// Mod, resource pack and shader files on disk that the installed list does not know yet.
+fn untracked_files(idir: &Path, known: &HashSet<String>) -> Vec<(ProjectKind, String)> {
+    let mut out = vec![];
+    for kind in [ProjectKind::Mod, ProjectKind::Resourcepack, ProjectKind::Shader] {
+        let Ok(rd) = fs::read_dir(content_dir(idir, kind)) else { continue };
+        let mut names: Vec<String> = rd.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        for name in names {
+            if name.to_ascii_lowercase().ends_with(kind.ext()) && safe_filename(&name, kind).is_ok() && !known.contains(&format!("{}/{}", kind.folder(), name)) {
+                out.push((kind, name));
+            }
+        }
+    }
+    out
+}
+
+fn hash_file(path: &Path) -> std::io::Result<(String, String)> {
+    let mut f = fs::File::open(path)?;
+    let (mut a, mut b) = (Sha1::new(), Sha512::new());
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 { break }
+        a.update(&buf[..n]);
+        b.update(&buf[..n]);
+    }
+    Ok((format!("{:x}", a.finalize()), format!("{:x}", b.finalize())))
+}
+
 #[derive(Deserialize)]
 struct SearchResponse { hits: Vec<Hit>, #[serde(default)] total_hits: u64 }
 
@@ -108,6 +172,73 @@ impl Modrinth {
             }
         };
         Ok(versions.iter().map(VersionInfo::from).collect())
+    }
+
+    /// The project's page: description, categories and totals.
+    pub async fn project_details(&self, project_id: &str) -> Result<ProjectDetails, CoreError> {
+        if !valid_project_id(project_id) { return Err(CoreError::InvalidProject) }
+        Ok(self.http.get(format!("{API}/project/{project_id}")).send().await?.error_for_status()?.json().await?)
+    }
+
+    /// Looks at the files in an instance's mods, resourcepacks and shaderpacks folders and adds the ones the
+    /// installed list does not know yet (for example everything a modpack put there). Files are identified
+    /// on Modrinth by their checksum; unknown files are kept under their file name so they show up and can be removed.
+    pub async fn scan_instance(&self, store: &InstanceStore, id: &str) -> Result<ScanReport, CoreError> {
+        let idir = store.instance_dir(id)?;
+        let mut manifest = Manifest::load(&idir)?;
+        let known: HashSet<String> = manifest.items.iter().map(|i| format!("{}/{}", i.kind.folder(), i.filename)).collect();
+        let dir2 = idir.clone();
+        let found: Vec<Found> = tokio::task::spawn_blocking(move || -> Result<Vec<Found>, CoreError> {
+            let mut out = vec![];
+            for (kind, filename) in untracked_files(&dir2, &known) {
+                let path: PathBuf = content_dir(&dir2, kind).join(&filename);
+                let (sha1, sha512) = hash_file(&path)?;
+                out.push(Found { kind, filename, sha1, sha512 });
+            }
+            Ok(out)
+        }).await.map_err(|e| CoreError::Launcher(format!("internal error: {e}")))??;
+        if found.is_empty() { return Ok(ScanReport::default()) }
+
+        let hashes: Vec<&str> = found.iter().map(|f| f.sha1.as_str()).collect();
+        let matched: HashMap<String, Version> = self.http.post(format!("{API}/version_files"))
+            .json(&serde_json::json!({ "hashes": hashes, "algorithm": "sha1" }))
+            .send().await?.error_for_status()?.json().await?;
+        let mut ids: Vec<&str> = matched.values().map(|v| v.project_id.as_str()).filter(|p| valid_project_id(p)).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let mut titles: HashMap<String, String> = HashMap::new();
+        for chunk in ids.chunks(100) {
+            let list: Vec<ProjectTitle> = self.http.get(format!("{API}/projects"))
+                .query(&[("ids", serde_json::to_string(chunk)?)]).send().await?.error_for_status()?.json().await?;
+            titles.extend(list.into_iter().map(|p| (p.id, p.title)));
+        }
+
+        let mut report = ScanReport::default();
+        for f in found {
+            let stem = f.filename.rsplit_once('.').map(|(s, _)| s).unwrap_or(&f.filename).to_string();
+            let item = match matched.get(&f.sha1) {
+                Some(v) if valid_project_id(&v.project_id) => {
+                    if manifest.items.iter().any(|i| i.project_id == v.project_id) { continue }
+                    report.recognized += 1;
+                    InstalledMod {
+                        project_id: v.project_id.clone(), version_id: v.id.clone(),
+                        title: titles.get(&v.project_id).cloned().unwrap_or(stem),
+                        version_number: v.version_number.clone(), kind: f.kind, filename: f.filename, sha512: f.sha512, requires: required_deps(v),
+                    }
+                }
+                _ => {
+                    report.unknown += 1;
+                    InstalledMod {
+                        project_id: format!("local-{}", &f.sha1[..12]), version_id: String::new(), title: stem,
+                        version_number: String::new(), kind: f.kind, filename: f.filename, sha512: f.sha512, requires: vec![],
+                    }
+                }
+            };
+            manifest.items.push(item);
+            report.added += 1;
+        }
+        manifest.save(&idir)?;
+        Ok(report)
     }
 
     /// Looks up one exact version and checks it belongs to the project and fits the instance.
@@ -359,5 +490,41 @@ impl Modrinth {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::*;
+
+    #[test]
+    fn hashes_match_known_values() {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("abc.jar");
+        fs::write(&p, "abc").unwrap();
+        let (sha1, sha512) = hash_file(&p).unwrap();
+        assert_eq!(sha1, "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert!(sha512.starts_with("ddaf35a193617aba"));
+    }
+
+    #[test]
+    fn finds_only_unknown_content_files() {
+        let t = tempfile::tempdir().unwrap();
+        let mc = t.path().join("minecraft");
+        for (dir, file) in [("mods", "known.jar"), ("mods", "new.jar"), ("mods", "notes.txt"), ("mods", "weird name?.jar"), ("resourcepacks", "pack.zip"), ("shaderpacks", "sh.zip")] {
+            fs::create_dir_all(mc.join(dir)).unwrap();
+            fs::write(mc.join(dir).join(file), "x").unwrap();
+        }
+        let known: HashSet<String> = ["mods/known.jar".to_string()].into();
+        let got = untracked_files(t.path(), &known);
+        assert_eq!(got, vec![(ProjectKind::Mod, "new.jar".to_string()), (ProjectKind::Resourcepack, "pack.zip".to_string()), (ProjectKind::Shader, "sh.zip".to_string())]);
+    }
+
+    #[test]
+    fn parses_project_page_json() {
+        let d: ProjectDetails = serde_json::from_str(r##"{"id":"P1","slug":"all-the-mods","title":"All the Mods","description":"short","body":"# Hi\nlong text",
+            "icon_url":"https://cdn.modrinth.com/i.png","downloads":5,"followers":2,"categories":["adventure"],"game_versions":["1.19.2","26.3"],"loaders":["fabric","forge"],"project_type":"modpack"}"##).unwrap();
+        assert_eq!((d.title.as_str(), d.loaders.len(), d.game_versions[1].as_str()), ("All the Mods", 2, "26.3"));
+        assert!(d.body.starts_with("# Hi"));
     }
 }

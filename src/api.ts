@@ -7,6 +7,8 @@ export interface Hit { project_id: string; title: string; description: string; i
 export interface SearchPage { hits: Hit[]; total_hits: number }
 export interface InstalledMod { project_id: string; version_id: string; title: string; version_number: string; kind: Kind; filename: string; sha512: string; requires: string[] }
 export interface VersionInfo { id: string; name: string; version_number: string; version_type: string; game_versions: string[]; loaders: string[]; date_published: string; filename: string | null }
+export interface ProjectDetails { id: string; slug: string; title: string; description: string; body: string; icon_url: string | null; downloads: number; followers: number; categories: string[]; game_versions: string[]; loaders: string[]; project_type: string }
+export interface ScanReport { added: number; recognized: number; unknown: number }
 export interface UpdateInfo { project_id: string; title: string; current: string; latest: string }
 export type InstallStatus = { state: "missing" | "installing" | "ready" } | { state: "failed"; error: string };
 export interface InstallProgress { instance_id: string; stage: string; file: string; done_bytes: number; total_bytes: number; files_done: number; files_total: number; speed_bps: number; eta_secs: number | null }
@@ -29,6 +31,9 @@ export const api = {
   searchModpacks: (query: string, sort: string, offset: number, limit: number, mcVersion: string | null, loader: string | null) =>
     invoke<SearchPage>("search_modpacks", { query, sort, offset, limit, mcVersion, loader }),
   installModpack: (projectId: string, versionId?: string) => invoke<Instance>("install_modpack", { projectId, versionId: versionId ?? null }),
+  projectDetails: (projectId: string) => invoke<ProjectDetails>("project_details", { projectId }),
+  scanInstance: (instanceId: string) => invoke<ScanReport>("scan_instance", { instanceId }),
+  openLink: (url: string) => invoke<void>("open_link", { url }),
   projectVersions: (projectId: string, instanceId: string | null, kind: Kind | null) => invoke<VersionInfo[]>("project_versions", { projectId, instanceId, kind }),
   setVersion: (instanceId: string, projectId: string, versionId: string) => invoke<void>("set_project_version", { instanceId, projectId, versionId }),
   install: (instanceId: string, projectId: string, kind: Kind, versionId?: string) => invoke<InstalledMod[]>("install_project", { instanceId, projectId, kind, versionId: versionId ?? null }),

@@ -4,7 +4,7 @@ pub mod instance;
 pub mod launcher;
 pub mod modpack;
 pub mod mods;
-pub use client::{Hit, Modrinth, SearchPage, UpdateInfo};
+pub use client::{Hit, Modrinth, ProjectDetails, ScanReport, SearchPage, UpdateInfo};
 pub use error::CoreError;
 pub use instance::{InstanceConfig, InstanceStore, Loader};
 pub use mods::{InstalledMod, ProjectKind, VersionInfo};

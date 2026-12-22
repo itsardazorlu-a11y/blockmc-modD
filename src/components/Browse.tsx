@@ -10,8 +10,8 @@ const SORTS = [
 const SIZES = [10, 20, 30, 50];
 
 /** Modrinth-style search page: query, sort, page size, filters slot, results and numbered pages. */
-export default function Browse({ fetchPage, action, extraKey = "", filters, hint }: {
-  fetchPage: Fetcher; action: (h: Hit) => ReactNode; extraKey?: string; filters?: ReactNode; hint?: string;
+export default function Browse({ fetchPage, action, onOpen, extraKey = "", filters, hint }: {
+  fetchPage: Fetcher; action: (h: Hit) => ReactNode; onOpen?: (h: Hit) => void; extraKey?: string; filters?: ReactNode; hint?: string;
 }) {
   const [input, setInput] = useState("");
   const [p, setP] = useState({ q: "", sort: "relevance", size: 20, page: 1 });
@@ -55,7 +55,7 @@ export default function Browse({ fetchPage, action, extraKey = "", filters, hint
       <div className="meta" style={{ margin: "4px 0 12px" }}>{loading ? "Searching…" : `${new Intl.NumberFormat().format(data.total_hits)} results`}</div>
       {error && <p className="err">{error}</p>}
       {!loading && !error && data.hits.length === 0 && <div className="empty"><h2>No results</h2><p>Try a different search or change the filters.</p></div>}
-      <div className={`results${loading ? " dim" : ""}`}>{data.hits.map((h) => <HitCard key={h.project_id} hit={h} action={action(h)} />)}</div>
+      <div className={`results${loading ? " dim" : ""}`}>{data.hits.map((h) => <HitCard key={h.project_id} hit={h} action={action(h)} onOpen={onOpen ? () => onOpen(h) : undefined} />)}</div>
       <Pager page={p.page} pages={pages} onChange={go} />
     </div>
   );

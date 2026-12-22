@@ -1,6 +1,6 @@
 use blockmc_core::{
     launcher::{account::{self, Account, AccountList}, settings::{self, InstanceSettings}, install::{self, InstallProgress, InstallStatus, Launcher, ProgressFn}, java::{self, JavaInstall}, launch, logging},
-    InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectKind, SearchPage, UpdateInfo, VersionInfo,
+    InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectDetails, ProjectKind, ScanReport, SearchPage, UpdateInfo, VersionInfo,
 };
 use serde::Serialize;
 use std::{collections::{HashMap, HashSet, VecDeque}, path::{Path, PathBuf}, process::Command, sync::{Arc, Mutex}};
@@ -109,6 +109,8 @@ fn open_data_folder() -> Result<(), String> {
 async fn install_modpack(app: AppHandle, mr: State<'_, Modrinth>, project_id: String, version_id: Option<String>) -> Result<InstanceConfig, String> {
     let cfg = mr.install_modpack(&store()?, &project_id, version_id.as_deref()).await.map_err(|e| e.to_string())?;
     log("INFO", &format!("installed modpack '{}'", cfg.name));
+    // List the pack's mods in the installed list right away.
+    if let Ok(s) = store() { if let Err(e) = mr.scan_instance(&s, &cfg.id).await { log("WARN", &format!("scan after modpack install failed: {e}")); } }
     start_install(app, cfg.id.clone());
     Ok(cfg)
 }
@@ -169,6 +171,30 @@ async fn set_project_version(mr: State<'_, Modrinth>, instance_id: String, proje
     mr.change_version(&s, &inst, &project_id, Some(&version_id)).await.map_err(|e| e.to_string())?;
     log("INFO", &format!("instance {instance_id}: {project_id} switched to version {version_id}"));
     Ok(())
+}
+
+/// Description, categories and totals for a project's page.
+#[tauri::command]
+async fn project_details(mr: State<'_, Modrinth>, project_id: String) -> Result<ProjectDetails, String> {
+    mr.project_details(&project_id).await.map_err(|e| e.to_string())
+}
+
+/// Adds mods that are in the instance's folders but missing from the installed list.
+#[tauri::command]
+async fn scan_instance(mr: State<'_, Modrinth>, instance_id: String) -> Result<ScanReport, String> {
+    let s = store()?;
+    let r = mr.scan_instance(&s, &instance_id).await.map_err(|e| e.to_string())?;
+    log("INFO", &format!("scanned instance {instance_id}: {} added ({} recognised, {} unknown)", r.added, r.recognized, r.unknown));
+    Ok(r)
+}
+
+/// Opens a link from a project description in the normal web browser.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") || url.len() > 2048 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("Only https links can be opened.".into());
+    }
+    open_path(Path::new(&url))
 }
 
 #[tauri::command]
@@ -432,7 +458,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             install_instance, install_states, scan_java, add_java, remove_java, set_default_java, required_java, get_account, login_offline, logout, list_accounts, switch_account, remove_account, get_settings, save_settings, play, stop_game, running_games, game_logs, open_logs_folder,
             list_instances, create_instance, rename_instance, duplicate_instance, delete_instance, search_mods, install_project,
-            search_modpacks, game_versions, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, project_versions, set_project_version, open_instance_folder
+            search_modpacks, game_versions, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, project_versions, set_project_version, project_details, scan_instance, open_link, open_instance_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running BlockMC");
