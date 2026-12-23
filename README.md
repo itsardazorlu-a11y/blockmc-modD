@@ -2,4 +2,4 @@
 
 Mod and modpack manager for Minecraft Java, powered by Modrinth. Tauri 2 + Rust + React/TypeScript.
 Runs on Ubuntu/Debian Linux and Windows. License: GPL-3.0-or-later.
-BlockMC manages instances, mods, resource packs, shaders and modpacks in isolated
+BlockMC manages instances, mods, resource packs, shaders and modpacks in isolated instances
