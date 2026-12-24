@@ -511,7 +511,7 @@ mod scan_tests {
     fn finds_only_unknown_content_files() {
         let t = tempfile::tempdir().unwrap();
         let mc = t.path().join("minecraft");
-        for (dir, file) in [("mods", "known.jar"), ("mods", "new.jar"), ("mods", "notes.txt"), ("mods", "weird name?.jar"), ("resourcepacks", "pack.zip"), ("shaderpacks", "sh.zip")] {
+        for (dir, file) in [("mods", "known.jar"), ("mods", "new.jar"), ("mods", "notes.txt"), ("mods", "bad..name.jar"), ("resourcepacks", "pack.zip"), ("shaderpacks", "sh.zip")] {
             fs::create_dir_all(mc.join(dir)).unwrap();
             fs::write(mc.join(dir).join(file), "x").unwrap();
         }
