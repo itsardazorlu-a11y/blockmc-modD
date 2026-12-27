@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
@@ -19,6 +20,7 @@ function mcKey(v: string): number[] | null {
   return m ? [+m[1], +m[2], +(m[3] ?? 0)] : null;
 }
 /** Newest Minecraft version first; snapshots and odd names go last. */
+/** Newest Minecraft version first; snapshots and odd names go last. */
 function byNewest(a: string, b: string): number {
   const x = mcKey(a), y = mcKey(b);
   if (x && y) { for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; }
@@ -31,8 +33,10 @@ const games = (v: VersionInfo) => v.game_versions.length <= 4 ? v.game_versions.
 export interface ProjectRef { project_id: string; title: string; icon_url?: string | null }
 
 /** A Modrinth-style project page: description, plus a download chooser for loader, Minecraft version and project version. */
+/** A Modrinth-style project page: description, plus a download chooser for loader, Minecraft version and project version. */
 export default function ProjectDetail({ project, instanceId, kind, currentId, startTab, confirmLabel, onPick, onClose }: {
   project: ProjectRef;
+  /** Set when installing into an instance: only versions that fit that instance are listed. */
   /** Set when installing into an instance: only versions that fit that instance are listed. */
   instanceId: string | null;
   kind: Kind | null;
@@ -77,69 +81,85 @@ export default function ProjectDetail({ project, instanceId, kind, currentId, st
 
   return (
     <div className="scrim" onClick={onClose}>
+
       <div className="modal wide project" role="dialog" aria-modal="true" aria-label={project.title} onClick={(e) => e.stopPropagation()}>
+
         <div className="phead">
+
           {icon ? <img className="icon big" src={icon} alt="" /> : <div className="icon big">{project.title.charAt(0).toUpperCase()}</div>}
           <div className="grow">
+
             <h2>{details?.title ?? project.title}</h2>
             {details && <p className="meta">{details.description}</p>}
             {details && <div className="tags">{details.categories.slice(0, 6).map((c) => <span className="tag" key={c}>{c}</span>)}<span className="meta">⬇ {fmt(details.downloads)} · ♥ {fmt(details.followers)}</span></div>}
           </div>
-          <button className="btn" aria-label="Close" onClick={onClose}>✕</button>
+          <button className="btn" aria-label={t("Close")} onClick={onClose}>✕</button>
         </div>
         <div className="ptabs" role="tablist">
-          <button role="tab" aria-selected={tab === "about"} className="ptab" onClick={() => setTab("about")}>About</button>
-          <button role="tab" aria-selected={tab === "download"} className="ptab" onClick={() => setTab("download")}>{currentId ? "Change version" : "Download"}</button>
+
+          <button role="tab" aria-selected={tab === "about"} className="ptab" onClick={() => setTab("about")}>{t("About")}</button>
+          <button role="tab" aria-selected={tab === "download"} className="ptab" onClick={() => setTab("download")}>{currentId ? t("Change version") : t("Download")}</button>
         </div>
 
         {tab === "about" ? (
           <>
+
             <div className="md" onClick={(e) => { const a = (e.target as HTMLElement).closest("a"); if (a) { e.preventDefault(); const h = a.getAttribute("href") ?? ""; if (h.startsWith("https://")) api.openLink(h).catch(() => {}); } }}
               dangerouslySetInnerHTML={{ __html: html }} />
-            {!details && <p className="meta">Loading description…</p>}
-            <div className="row"><button className="btn" onClick={onClose}>Close</button><button className="btn primary" onClick={() => setTab("download")}>{currentId ? "Change version" : "Download"}</button></div>
+            {!details && <p className="meta">{t("Loading description…")}</p>}
+            <div className="row"><button className="btn" onClick={onClose}>{t("Close")}</button><button className="btn primary" onClick={() => setTab("download")}>{currentId ? t("Change version") : t("Download")}</button></div>
           </>
         ) : (
           <>
-            <h3 style={{ margin: "4px 0" }}>{currentId ? "Change" : "Download"} {project.title}</h3>
+
+            <h3 style={{ margin: "4px 0" }}>{currentId ? t("Change") : t("Download")} {project.title}</h3>
             {error && <p className="err">{error}</p>}
-            {!list && !error && <p className="meta">Loading versions…</p>}
-            {list && list.length === 0 && <p className="meta">No versions are available{instanceId ? " for this instance" : ""}.</p>}
+            {!list && !error && <p className="meta">{t("Loading versions…")}</p>}
+            {list && list.length === 0 && <p className="meta">{t("No versions are available")}{instanceId ? t(" for this instance") : ""}.</p>}
             {list && list.length > 0 && (
               <>
+
                 <div className="chooser">
-                  <label className="lab">Minecraft version
+
+                  <label className="lab">{t("Minecraft version")}
                     <select className="field" value={gv} onChange={(e) => setGv(e.target.value)}>
-                      <option value="">Select game version (any)</option>
+
+                      <option value="">{t("Select game version (any)")}</option>
                       {gameOptions.map((g) => <option key={g} value={g}>{g}</option>)}
                     </select></label>
-                  <label className="lab">Loader
+                  <label className="lab">{t("Loader")}
                     <select className="field" value={loader} onChange={(e) => setLoader(e.target.value)}>
-                      <option value="">Any loader</option>
+
+                      <option value="">{t("Any loader")}</option>
                       {loaderOptions.map((l) => <option key={l} value={l}>{loaderName(l)}</option>)}
                     </select></label>
                 </div>
                 <label className="lab" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <input type="checkbox" checked={pre} onChange={(e) => setPre(e.target.checked)} /> Show beta and alpha versions</label>
-                {shown.length === 0 && <p className="meta">No version matches this Minecraft version and loader. Try another combination.</p>}
-                <div className="vrows" role="listbox" aria-label="Versions">
+
+                  <input type="checkbox" checked={pre} onChange={(e) => setPre(e.target.checked)} />{" "}{t("Show beta and alpha versions")}</label>
+                {shown.length === 0 && <p className="meta">{t("No version matches this Minecraft version and loader. Try another combination.")}</p>}
+                <div className="vrows" role="listbox" aria-label={t("Versions")}>
+
                   {shown.map((v) => (
                     <button key={v.id} role="option" aria-selected={sel === v.id} className="vrow" onClick={() => setSel(v.id)} onDoubleClick={() => onPick(v)}>
+
                       <span className="vtop">
+
                         <strong>{v.version_number || v.name}</strong>
                         <span className={`vt vt-${v.version_type}`}>{TYPE_LABEL[v.version_type] ?? v.version_type}</span>
-                        {v.id === latestRelease && <span className="vt vt-latest">Latest release</span>}
-                        {v.id === currentId && <span className="vt vt-now">Installed</span>}
+                        {v.id === latestRelease && <span className="vt vt-latest">{t("Latest release")}</span>}
+                        {v.id === currentId && <span className="vt vt-now">{t("Installed")}</span>}
                       </span>
-                      <span className="meta">{v.name && v.name !== v.version_number ? `${v.name} · ` : ""}Minecraft {games(v)} · {v.loaders.map(loaderName).join(", ") || "any loader"} · {v.date_published ? new Date(v.date_published).toLocaleDateString() : ""}</span>
+                      <span className="meta">{v.name && v.name !== v.version_number ? `${v.name} · ` : ""}Minecraft {games(v)} · {v.loaders.map(loaderName).join(", ") || t("any loader")} · {v.date_published ? new Date(v.date_published).toLocaleDateString() : ""}</span>
                     </button>
                   ))}
                 </div>
-                {chosen && chosen.version_type !== "release" && <p className="meta">This is a {chosen.version_type} version. It may be unfinished or have bugs.</p>}
+                {chosen && chosen.version_type !== "release" && <p className="meta">{t("This is a")}{" "}{chosen.version_type}{" "}{t("version. It may be unfinished or have bugs.")}</p>}
               </>
             )}
             <div className="row">
-              <button className="btn" onClick={onClose}>Cancel</button>
+
+              <button className="btn" onClick={onClose}>{t("Cancel")}</button>
               <button className="btn primary" disabled={!chosen || chosen.id === currentId} onClick={() => chosen && onPick(chosen)}>{confirmLabel}</button>
             </div>
           </>

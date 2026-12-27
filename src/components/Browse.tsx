@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Fetcher, Hit, SearchPage } from "../api";
 import HitCard from "./HitCard";
@@ -39,22 +40,26 @@ export default function Browse({ fetchPage, action, onOpen, extraKey = "", filte
 
   return (
     <div ref={top}>
+
       <form className="toolbar" onSubmit={(e) => { e.preventDefault(); setP((x) => ({ ...x, q: input.trim(), page: 1 })); }}>
-        <input className="field grow" placeholder={hint ?? "Search…"} value={input} onChange={(e) => setInput(e.target.value)} />
-        <label className="lab">Sort by
+
+        <input className="field grow" placeholder={hint ?? t("Search…")} value={input} onChange={(e) => setInput(e.target.value)} />
+        <label className="lab">{t("Sort by")}
           <select className="field" value={p.sort} onChange={(e) => setP((x) => ({ ...x, sort: e.target.value, page: 1 }))}>
-            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+
+            {SORTS.map((s) => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
           </select></label>
-        <label className="lab">Show
+        <label className="lab">{t("Show")}
           <select className="field" value={p.size} onChange={(e) => setP((x) => ({ ...x, size: Number(e.target.value), page: 1 }))}>
+
             {SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
           </select></label>
-        <button className="btn primary" type="submit">Search</button>
+        <button className="btn primary" type="submit">{t("Search")}</button>
       </form>
       {filters}
-      <div className="meta" style={{ margin: "4px 0 12px" }}>{loading ? "Searching…" : `${new Intl.NumberFormat().format(data.total_hits)} results`}</div>
+      <div className="meta" style={{ margin: "4px 0 12px" }}>{loading ? t("Searching…") : t("{0} results", new Intl.NumberFormat().format(data.total_hits))}</div>
       {error && <p className="err">{error}</p>}
-      {!loading && !error && data.hits.length === 0 && <div className="empty"><h2>No results</h2><p>Try a different search or change the filters.</p></div>}
+      {!loading && !error && data.hits.length === 0 && <div className="empty"><h2>{t("No results")}</h2><p>{t("Try a different search or change the filters.")}</p></div>}
       <div className={`results${loading ? " dim" : ""}`}>{data.hits.map((h) => <HitCard key={h.project_id} hit={h} action={action(h)} onOpen={onOpen ? () => onOpen(h) : undefined} />)}</div>
       <Pager page={p.page} pages={pages} onChange={go} />
     </div>

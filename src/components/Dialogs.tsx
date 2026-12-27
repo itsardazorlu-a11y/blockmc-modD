@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "react";
 
 export function ConfirmDialog({ title, message, confirmLabel, danger, onConfirm, onCancel }: {
@@ -5,11 +6,14 @@ export function ConfirmDialog({ title, message, confirmLabel, danger, onConfirm,
 }) {
   return (
     <div className="scrim" onClick={onCancel}>
+
       <div className="modal" role="alertdialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+
         <h2>{title}</h2>
         <p className="meta" style={{ fontSize: 15 }}>{message}</p>
         <div className="row">
-          <button className="btn" autoFocus onClick={onCancel}>Cancel</button>
+
+          <button className="btn" autoFocus onClick={onCancel}>{t("Cancel")}</button>
           <button className={`btn ${danger ? "danger" : "primary"}`} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
@@ -27,14 +31,17 @@ export function RenameDialog({ initial, onSave, onCancel }: { initial: string; o
   }
   return (
     <div className="scrim" onClick={onCancel}>
-      <form className="modal" role="dialog" aria-modal="true" aria-label="Rename instance" onClick={(e) => e.stopPropagation()}
+
+      <form className="modal" role="dialog" aria-modal="true" aria-label={t("Rename instance")} onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) submit(); }}>
-        <h2>Rename instance</h2>
-        <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Instance name" />
+
+        <h2>{t("Rename instance")}</h2>
+        <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label={t("Instance name")} />
         {error && <div className="err">{error}</div>}
         <div className="row">
-          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={busy || !name.trim()}>Save</button>
+
+          <button type="button" className="btn" onClick={onCancel}>{t("Cancel")}</button>
+          <button type="submit" className="btn primary" disabled={busy || !name.trim()}>{t("Save")}</button>
         </div>
       </form>
     </div>

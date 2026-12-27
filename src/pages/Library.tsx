@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, Instance, loaderLabel } from "../api";
 import CreateInstance from "../components/CreateInstance";
@@ -36,45 +37,53 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
 
   return (
     <>
+
       <div className="head">
+
         <h1>Library</h1>
-        <input className="field" style={{ width: 220 }} placeholder="Search instances" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="seg" role="group" aria-label="View">
-          <button aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button>
-          <button aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
+        <input className="field" style={{ width: 220 }} placeholder={t("Search instances")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="seg" role="group" aria-label={t("View")}>
+
+          <button aria-pressed={view === "grid"} onClick={() => setView("grid")}>{t("Grid")}</button>
+          <button aria-pressed={view === "list"} onClick={() => setView("list")}>{t("List")}</button>
         </div>
-        <button className="btn primary" onClick={() => setCreating(true)}>New instance</button>
+        <button className="btn primary" onClick={() => setCreating(true)}>{t("New instance")}</button>
       </div>
       <JavaNotice />
       {error && <p className="err">{error}</p>}
       {items.length === 0 ? (
         <div className="empty">
-          <h2>No instances yet</h2>
-          <p>An instance is an isolated set of mods, resource packs and shaders for one Minecraft version.</p>
+
+          <h2>{t("No instances yet")}</h2>
+          <p>{t("An instance is an isolated set of mods, resource packs and shaders for one Minecraft version.")}</p>
           <div className="row" style={{ justifyContent: "center" }}>
-            <button className="btn primary" onClick={() => setCreating(true)}>Create an instance</button>
-            <button className="btn" onClick={onDiscover}>Browse modpacks</button>
+
+            <button className="btn primary" onClick={() => setCreating(true)}>{t("Create an instance")}</button>
+            <button className="btn" onClick={onDiscover}>{t("Browse modpacks")}</button>
           </div>
         </div>
       ) : (
         <div className={view === "grid" ? "grid" : "list"}>
+
           {shown.map((i) => (
             <div className="card inst" key={i.id}>
+
               <div className="icon">{i.name.charAt(0).toUpperCase()}</div>
               <div className="grow"><strong>{i.name}</strong><div className="tags"><span className="tag">{i.mc_version}</span><span className="tag">{loaderLabel(i.loader)}</span></div><InstallBar id={i.id} /></div>
               <div className="row">
+
                 <PlayButton id={i.id} onError={setError} />
-                <button className="btn" onClick={() => setOpen(i)}>Open</button>
-                <button className="btn" onClick={() => setRenaming(i)}>Rename</button>
-                <button className="btn" onClick={() => duplicate(i)}>Duplicate</button>
-                <button className="btn danger" onClick={() => setDeleting(i)}>Delete</button>
+                <button className="btn" onClick={() => setOpen(i)}>{t("Open")}</button>
+                <button className="btn" onClick={() => setRenaming(i)}>{t("Rename")}</button>
+                <button className="btn" onClick={() => duplicate(i)}>{t("Duplicate")}</button>
+                <button className="btn danger" onClick={() => setDeleting(i)}>{t("Delete")}</button>
               </div>
             </div>
           ))}
-          {shown.length === 0 && <div className="meta">No instances match "{q}".</div>}
+          {shown.length === 0 && <div className="meta">{t("No instances match \"")}{q}".</div>}
         </div>
       )}
-      {deleting && <ConfirmDialog title={`Delete "${deleting.name}"?`} message="This permanently deletes the instance with all of its mods, worlds and settings. This cannot be undone." confirmLabel="Delete instance" danger
+      {deleting && <ConfirmDialog title={t("Delete \"{0}\"?", deleting.name)} message={t("This permanently deletes the instance with all of its mods, worlds and settings. This cannot be undone.")} confirmLabel={t("Delete instance")} danger
         onConfirm={() => remove(deleting)} onCancel={() => setDeleting(null)} />}
       {renaming && <RenameDialog initial={renaming.name} onCancel={() => setRenaming(null)}
         onSave={async (n) => { await api.rename(renaming.id, n); setRenaming(null); await load(); }} />}

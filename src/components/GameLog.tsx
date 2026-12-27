@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../api";
@@ -23,13 +24,16 @@ export default function GameLog({ id }: { id: string }) {
 
   return (
     <>
-      <pre className="logbox" ref={box} tabIndex={0} aria-label="Game log"
+
+      <pre className="logbox" ref={box} tabIndex={0} aria-label={t("Game log")}
         onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }}>
-        {lines.length ? lines.join("\n") : "Nothing yet. Press Play and the game's output will appear here."}
+
+        {lines.length ? lines.join("\n") : t("Nothing yet. Press Play and the game's output will appear here.")}
       </pre>
       <div className="row" style={{ justifyContent: "flex-start", marginTop: 8 }}>
-        <button className="btn" onClick={() => setLines([])}>Clear view</button>
-        <button className="btn" onClick={() => api.openLogsFolder().catch(() => {})}>Open launcher logs</button>
+
+        <button className="btn" onClick={() => setLines([])}>{t("Clear view")}</button>
+        <button className="btn" onClick={() => api.openLogsFolder().catch(() => {})}>{t("Open launcher logs")}</button>
       </div>
     </>
   );

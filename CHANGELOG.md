@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.5
+- Fixed Turkish characters (ğ, ş, ı, İ, ö, ü) appearing as garbled text (mojibake) in Minecraft when launched on Linux/XWayland with XMODIFIERS pointing at an unavailable input-method server.
+- Added Turkish launcher interface and language setting; new instances start Minecraft with Turkish language when Turkish is selected.
+- Forced UTF-8 encoding and locale settings for the game's Java process.
+
 ## 1.0.1
 - Required dependencies are now installed with every mod, including dependencies that name an exact version, and the install message lists them.
 - New "Fix missing dependencies" button scans installed mods and installs anything they need (for example Fabric API).

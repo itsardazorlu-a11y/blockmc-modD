@@ -46,6 +46,13 @@ pub fn build(root: &Path, inst_dir: &Path, p: &LaunchProfile, acc: &Account, jav
         ("launcher_version", env!("CARGO_PKG_VERSION").into()),
     ];
     let mut args = vec![format!("-Xmx{memory_mb}M"), format!("-Xms{}M", memory_mb.min(512))];
+    // Force UTF-8 for all Java text operations. file.encoding covers Reader/Writer/String.getBytes,
+    // jnu.encoding covers command-line arguments and file names (JNI layer), and stdout/stderr
+    // encoding keeps the game's output readable on non-UTF-8 consoles (e.g. Turkish Windows).
+    args.push("-Dfile.encoding=UTF-8".into());
+    args.push("-Dsun.jnu.encoding=UTF-8".into());
+    args.push("-Dsun.stdout.encoding=UTF-8".into());
+    args.push("-Dsun.stderr.encoding=UTF-8".into());
     args.extend(p.jvm_args.iter().map(|a| subst(a, &vars)));
     args.extend(settings.extra_jvm_args());
     args.push(p.main_class.clone());
@@ -80,6 +87,40 @@ pub async fn run_game(spec: LaunchSpec, log_file: &Path, on_line: Arc<dyn Fn(Str
     std::fs::create_dir_all(&spec.cwd)?;
     let mut cmd = tokio::process::Command::new(&spec.java);
     cmd.args(&spec.args).current_dir(&spec.cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    // Without a UTF-8 character locale, Java can misread Turkish letters (ğ ş ı İ ö ü).
+    // Neutralise any non-UTF-8 locale variables and force C.UTF-8 so file.encoding /
+    // jnu.encoding stay UTF-8 on every platform.
+    {
+        let is_utf8 = |k: &str| -> bool {
+            std::env::var(k).ok().map(|v| v.to_lowercase()).map(|v| v.contains("utf-8") || v.contains("utf8")).unwrap_or(false)
+        };
+        let any_utf8 = ["LC_ALL", "LC_CTYPE", "LANG", "LANGUAGE"].iter().any(|k| is_utf8(k));
+        if !any_utf8 {
+            for k in ["LC_ALL", "LC_CTYPE", "LC_COLLATE", "LC_MONETARY", "LC_NUMERIC", "LC_TIME", "LC_MESSAGES", "LANG", "LANGUAGE"] {
+                cmd.env_remove(k);
+            }
+            cmd.env("LC_CTYPE", "C.UTF-8").env("LANG", "C.UTF-8");
+        }
+    }
+    // Minecraft 26.3+ (SDL3) prefers native Wayland, where typing can fail on some desktops. Use XWayland.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_some() && std::env::var_os("SDL_VIDEO_DRIVER").is_none() {
+        cmd.env("SDL_VIDEO_DRIVER", "x11");
+    }
+    // SDL3's X11 fallback treats XLookupString's output as Latin-1. In a UTF-8 locale that
+    // double-encodes typed text (ö -> Ã¶) whenever XIM can't be opened. This happens on COSMIC
+    // and similar desktops that export XMODIFIERS=@im=ibus without running an ibus XIM server.
+    // Drop the stale XIM selection so SDL opens its local XIM context and uses Xutf8LookupString.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_some() && std::env::var("SDL_VIDEO_DRIVER").map(|v| v != "wayland").unwrap_or(true) {
+        if let Ok(modifiers) = std::env::var("XMODIFIERS") {
+            if let Some(server) = requested_xim_server(&modifiers) {
+                if !xim_server_available(&server) {
+                    cmd.env_remove("XMODIFIERS");
+                }
+            }
+        }
+    }
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000);
     let mut child = cmd.spawn().map_err(|e| CoreError::Launcher(format!("Could not start Java ({}): {e}", spec.java.display())))?;
@@ -97,6 +138,40 @@ pub async fn run_game(spec: LaunchSpec, log_file: &Path, on_line: Arc<dyn Fn(Str
     // A grandchild process could keep the pipes open; don't wait on them forever.
     for p in pumps { let _ = tokio::time::timeout(std::time::Duration::from_secs(2), p).await; }
     Ok(status.code())
+}
+
+#[cfg(target_os = "linux")]
+fn requested_xim_server(modifiers: &str) -> Option<String> {
+    modifiers
+        .split(';')
+        .find_map(|part| part.trim().strip_prefix("@im=").map(|s| s.trim().to_string()))
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(target_os = "linux")]
+fn parse_xim_servers(text: &str) -> Option<Vec<String>> {
+    if text.contains("not found") { return Some(Vec::new()); }
+    let (_, value) = text.split_once('=')?;
+    Some(value.split(',').map(|s| s.trim().trim_matches('"').to_string()).filter(|s| !s.is_empty()).collect())
+}
+
+#[cfg(target_os = "linux")]
+fn xim_server_available(name: &str) -> bool {
+    // XIM's built-in local input method has no server process.
+    if name == "local" || name == "none" { return true; }
+    if let Ok(out) = std::process::Command::new("xprop").args(["-root", "XIM_SERVERS"]).output() {
+        if out.status.success() {
+            if let Some(servers) = parse_xim_servers(&String::from_utf8_lossy(&out.stdout)) {
+                return servers.iter().any(|s| s == name);
+            }
+        }
+    }
+    // Fallback when xprop isn't installed: check for the corresponding daemon.
+    let process = match name { "ibus" => "ibus-daemon", "fcitx" | "fcitx5" => "fcitx", _ => return false };
+    std::fs::read_dir("/proc").ok().map(|entries| entries.flatten().any(|entry| {
+        entry.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())
+            && std::fs::read_to_string(entry.path().join("comm")).map(|comm| comm.trim().starts_with(process)).unwrap_or(false)
+    })).unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -129,6 +204,16 @@ mod tests {
         let cp = spec.args.iter().position(|a| a == "-cp").unwrap() + 1;
         assert!(spec.args[cp].contains("b.jar") && spec.args[cp].ends_with("1.21.1.jar"));
         assert_eq!(spec.cwd, Path::new("/r/instances/x/minecraft"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn parses_xmodifiers_and_xim_servers() {
+        assert_eq!(requested_xim_server("@im=ibus;@locale=tr_TR"), Some("ibus".into()));
+        assert_eq!(requested_xim_server("@im=fcitx"), Some("fcitx".into()));
+        assert_eq!(requested_xim_server("@locale=tr_TR"), None);
+        assert_eq!(parse_xim_servers("XIM_SERVERS(ATOM) = ibus, fcitx\n"), Some(vec!["ibus".into(), "fcitx".into()]));
+        assert_eq!(parse_xim_servers("XIM_SERVERS:  not found.\n"), Some(vec![]));
     }
 
     #[cfg(unix)]

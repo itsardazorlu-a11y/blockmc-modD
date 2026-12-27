@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Account, AccountList, api } from "./api";
+import { t, useLang } from "./i18n";
+import { invoke } from "@tauri-apps/api/core";
 import Login from "./components/Login";
 import { LauncherProvider, useLauncher } from "./launcher";
 import Library from "./pages/Library";
@@ -16,6 +18,8 @@ function Shell({ account, onChange, onLogout }: { account: Account; onChange: (a
   const [page, setPage] = useState<Page>("library");
   const [theme, setTheme] = useState<"dark" | "light">(() => (localStorage.getItem("theme") as "dark" | "light") ?? "dark");
   const { status } = useLauncher();
+  const lang = useLang();
+  useEffect(() => { document.documentElement.lang = lang; invoke("set_language", { lang }).catch(() => {}); }, [lang]);
   const [list, setList] = useState<AccountList>({ active: account.username, accounts: [account] });
   const [adding, setAdding] = useState(false);
   useEffect(() => { api.accounts().then(setList).catch(() => {}); }, [account]);
@@ -28,16 +32,16 @@ function Shell({ account, onChange, onLogout }: { account: Account; onChange: (a
         <div className="brand"><span className="logo" />BlockMC</div>
         {NAV.map((n) => (
           <button key={n.id} className="nav" aria-current={page === n.id ? "page" : undefined} onClick={() => setPage(n.id)}>
-            {n.label}{n.id === "downloads" && active > 0 && <span className="badge">{active}</span>}
+            {t(n.label)}{n.id === "downloads" && active > 0 && <span className="badge">{active}</span>}
           </button>
         ))}
         <div className="acct">
-          <div className="meta">Playing as</div>
-          <select className="field" aria-label="Account" value={account.username} onChange={(e) => api.switchAccount(e.target.value).then(onChange)}>
+          <div className="meta">{t("Playing as")}</div>
+          <select className="field" aria-label={t("Account")} value={account.username} onChange={(e) => api.switchAccount(e.target.value).then(onChange)}>
             {list.accounts.map((a) => <option key={a.username} value={a.username}>{a.username}</option>)}
           </select>
-          <button className="btn" onClick={() => setAdding(true)}>Add account</button>
-          <button className="btn" onClick={async () => { await api.logout(); const l = await api.accounts(); const next = l.accounts.find((a) => a.username === l.active); next ? onChange(next) : onLogout(); }}>Log out</button>
+          <button className="btn" onClick={() => setAdding(true)}>{t("Add account")}</button>
+          <button className="btn" onClick={async () => { await api.logout(); const l = await api.accounts(); const next = l.accounts.find((a) => a.username === l.active); next ? onChange(next) : onLogout(); }}>{t("Log out")}</button>
         </div>
       </nav>
       <main className="main"><div className="content">
