@@ -1,9 +1,16 @@
 # Changelog
 
+## 1.3.2
+- Fixed Ely.by login with authlib-injector/Yggdrasil integration: properly authenticates via the Ely.by authserver, stores access token + client token + API root, and adds authlib-injector as a Java agent at launch so Minecraft can use online-mode skins/capes and join online servers.
+- Fixed username field: removed 16-character limit so emails and longer player names can be entered.
+- Fixed account type toggle buttons in the login form to prevent accidental form submission.
+- Refreshed Modrinth-style Discover UI with category icons, loader badges, environment (client/server) tags, larger result cards, top-right pagination, and sort/view pill selects.
+
 ## 1.3.1
-- Redesigned the Discover page with a Modrinth-style layout: a left sidebar with game version search and chips, loader toggles, environment (client/server) filters and category filters with icons.
-- Discover now has a full-width search bar, sort/view pill selects, top-right pagination and refreshed result cards showing environment tags, categories, loaders, downloads/followers and relative update times.
-- Backend: added environment filtering, fixed Modrinth category metadata and added update/clientside/serverside fields to search results.
+- Ely.by login with authlib-injector/Yggdrasil integration: properly authenticates via the Ely.by authserver, stores access token + client token + API root, and adds authlib-injector as a Java agent at launch so Minecraft can use online-mode skins/capes and join online servers.
+- Fixed username field: removed 16-character limit so emails and longer player names can be entered.
+- Fixed account type toggle buttons in the login form to prevent accidental form submission.
+- Refreshed Modrinth-style Discover UI with category icons, loader badges, environment (client/server) tags, larger result cards, top-right pagination, and sort/view pill selects.
 
 ## 1.3.0
 - Ely.by login: sign in with your Ely.by username and password so your skin, cape and username carry into multiplayer; accounts are saved alongside offline ones.

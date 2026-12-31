@@ -1,9 +1,11 @@
 //! Offline accounts: the player just types a name. The UUID is the same one a
 //! vanilla offline-mode server derives from that name, so worlds keep their data.
-//! Ely.by accounts: authenticates against https://authserver.ely.by and stores
-//! the access token so the game can launch with online-mode skin/cape support.
+//! Authlib-injector accounts (Ely.by and other Yggdrasil servers): authenticates
+//! with the server, stores the tokens + API root, and launches the game through
+//! authlib-injector so skins, capes and online servers work.
 //! Several accounts can be saved; one is active.
 use crate::error::CoreError;
+use super::authlib;
 use md5::{Digest, Md5};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -14,9 +16,24 @@ pub struct Account {
     pub username: String,
     pub uuid: String,
     #[serde(default)]
-    pub auth_type: String, // "offline" or "ely"
+    pub auth_type: String, // "offline" or "authlib"
     #[serde(default)]
     pub access_token: Option<String>,
+    #[serde(default)]
+    pub client_token: Option<String>,
+    /// API root of the authlib-injector server this account belongs to.
+    #[serde(default)]
+    pub api_root: Option<String>,
+}
+
+impl Account {
+    /// True for authlib-injector accounts, including legacy "ely" accounts.
+    pub fn is_authlib(&self) -> bool {
+        self.auth_type == "authlib" || self.auth_type == "ely"
+    }
+    pub fn api_root(&self) -> Option<&str> {
+        self.api_root.as_deref().filter(|s| !s.is_empty())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -37,7 +54,14 @@ pub fn offline_uuid(name: &str) -> String {
 }
 
 fn make_offline(name: &str) -> Account {
-    Account { username: name.to_string(), uuid: offline_uuid(name), auth_type: "offline".to_string(), access_token: None }
+    Account {
+        username: name.to_string(),
+        uuid: offline_uuid(name),
+        auth_type: "offline".to_string(),
+        access_token: None,
+        client_token: None,
+        api_root: None,
+    }
 }
 
 fn make(name: &str) -> Account { make_offline(name) }
@@ -51,9 +75,16 @@ pub fn list(root: &Path) -> AccountList {
             if validate_name(&old.username).is_ok() { l = AccountList { active: Some(old.username.clone()), accounts: vec![make(&old.username)] }; }
         }
     }
-    // Names are the source of truth. Offline UUIDs are recomputed; ely.by accounts keep their server UUID and token.
-    l.accounts = l.accounts.into_iter().filter(|a| validate_name(&a.username).is_ok()).map(|a| {
-        if a.auth_type == "ely" { a } else { make_offline(&a.username) }
+    // Names are the source of truth. Offline UUIDs are recomputed; authlib accounts keep their server UUID, tokens and API root.
+    l.accounts = l.accounts.into_iter().filter(|a| validate_name(&a.username).is_ok()).map(|mut a| {
+        if a.is_authlib() {
+            // Migrate the old "ely" accounts to the generic authlib-injector format.
+            a.auth_type = "authlib".to_string();
+            if a.api_root().is_none() { a.api_root = Some(authlib::ELYS_API_ROOT.to_string()); }
+            a
+        } else {
+            make_offline(&a.username)
+        }
     }).collect();
     if !l.active.as_ref().is_some_and(|a| l.accounts.iter().any(|x| &x.username == a)) { l.active = l.accounts.first().map(|a| a.username.clone()); }
     l
@@ -87,7 +118,7 @@ pub fn login(root: &Path, name: &str) -> Result<Account, CoreError> {
 /// Authenticates with ely.by and saves the account with its access token.
 pub async fn ely_login(root: &Path, username: &str, password: &str) -> Result<Account, CoreError> {
     let client = Client::new();
-    let value: serde_json::Value = client
+    let resp = client
         .post("https://authserver.ely.by/auth/authenticate")
         .json(&serde_json::json!({
             "agent": { "name": "Minecraft", "version": 1 },
@@ -95,9 +126,13 @@ pub async fn ely_login(root: &Path, username: &str, password: &str) -> Result<Ac
             "password": password,
             "requestUser": true,
         }))
-        .send().await?
-        .error_for_status()?
-        .json().await?;
+        .send().await?;
+    let status = resp.status();
+    let txt = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(CoreError::AuthFailed(format!("Authentication server returned HTTP {}: {}", status, txt)));
+    }
+    let value: serde_json::Value = serde_json::from_str(&txt).map_err(|e| CoreError::AuthFailed(format!("Failed to parse authentication response: {e}")))?;
 
     let access_token = value["accessToken"].as_str().unwrap_or("").to_string();
     let profile = &value["selectedProfile"];
@@ -105,10 +140,10 @@ pub async fn ely_login(root: &Path, username: &str, password: &str) -> Result<Ac
     let uuid = profile["id"].as_str().unwrap_or("").to_string();
 
     if access_token.is_empty() || uuid.is_empty() {
-        return Err(CoreError::ElyAuthFailed("Ely.by did not return an access token or profile.".into()));
+        return Err(CoreError::AuthFailed("Ely.by did not return an access token or profile.".into()));
     }
 
-    let account = Account { username: name.clone(), uuid, auth_type: "ely".to_string(), access_token: Some(access_token) };
+    let account = Account { username: name.clone(), uuid, auth_type: "authlib".to_string(), access_token: Some(access_token), client_token: None, api_root: Some(authlib::ELYS_API_ROOT.to_string()) };
     let mut l = list(root);
     if let Some(existing) = l.accounts.iter_mut().find(|a| a.username == name) {
         *existing = account.clone();
@@ -182,12 +217,12 @@ mod tests {
     #[test]
     fn ely_account_is_preserved_in_list() {
         let t = tempfile::tempdir().unwrap();
-        let a = Account { username: "ElyPlayer".into(), uuid: "11111111-1111-1111-1111-111111111111".into(), auth_type: "ely".into(), access_token: Some("atk123".into()) };
+        let a = Account { username: "ElyPlayer".into(), uuid: "11111111-1111-1111-1111-111111111111".into(), auth_type: "authlib".into(), access_token: Some("atk123".into()), client_token: None, api_root: Some(authlib::ELYS_API_ROOT.to_string()) };
         let l = AccountList { active: Some("ElyPlayer".into()), accounts: vec![a.clone()] };
         save(t.path(), &l).unwrap();
         let listed = list(t.path());
         assert_eq!(listed.accounts.len(), 1);
-        assert_eq!(listed.accounts[0].auth_type, "ely");
+        assert_eq!(listed.accounts[0].auth_type, "authlib");
         assert_eq!(listed.accounts[0].access_token, Some("atk123".into()));
         assert_eq!(listed.accounts[0].uuid, "11111111-1111-1111-1111-111111111111");
     }

@@ -32,8 +32,8 @@ pub enum CoreError {
     Launcher(String),
     #[error("Usernames must be 3 to 16 characters: letters, numbers and underscores only")]
     InvalidUsername,
-    #[error("Ely.by authentication failed: {0}")]
-    ElyAuthFailed(String),
+    #[error("Authentication failed: {0}")]
+    AuthFailed(String),
     #[error("invalid data file: {0}")]
     Json(#[from] serde_json::Error),
 }

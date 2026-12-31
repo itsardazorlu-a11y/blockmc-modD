@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn builds_a_complete_command() {
-        let acc = Account { username: "Alex".into(), uuid: "u-u-i-d".into(), auth_type: "offline".into(), access_token: None };
+        let acc = Account { username: "Alex".into(), uuid: "u-u-i-d".into(), auth_type: "offline".into(), access_token: None, client_token: None, api_root: None };
         let java = JavaInstall { path: "/usr/bin/java".into(), version: "21".into(), major: 21, is_64bit: true };
         let spec = build(Path::new("/r"), Path::new("/r/instances/x"), &profile(), &acc, &java, &InstanceSettings { memory_mb: Some(2048), jvm_args: "-XX:+UseZGC".into(), width: Some(1280), height: Some(720), fullscreen: true, ..Default::default() });
         assert_eq!(spec.args[0], "-Xmx2048M");

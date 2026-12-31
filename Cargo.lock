@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "blockmc"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "blockmc-core",
  "dirs 5.0.1",
@@ -180,6 +180,7 @@ dependencies = [
 name = "blockmc-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "futures-util",
  "md-5",
  "reqwest 0.12.28",
@@ -190,6 +191,7 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.69",
  "tokio",
+ "uuid",
  "zip",
 ]
 
