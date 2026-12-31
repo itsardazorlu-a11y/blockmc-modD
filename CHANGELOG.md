@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+- Redesigned the Discover page with a Modrinth-style layout: a left sidebar with game version search and chips, loader toggles, environment (client/server) filters and category filters with icons.
+- Discover now has a full-width search bar, sort/view pill selects, top-right pagination and refreshed result cards showing environment tags, categories, loaders, downloads/followers and relative update times.
+- Backend: added environment filtering, fixed Modrinth category metadata and added update/clientside/serverside fields to search results.
+
 ## 1.3.0
 - Ely.by login: sign in with your Ely.by username and password so your skin, cape and username carry into multiplayer; accounts are saved alongside offline ones.
 - Discover page: new Categories filter on the right side alongside Minecraft version and loader, so you can browse modpacks by category (Fabric, Forge, adventure, tech, etc.).
