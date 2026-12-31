@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+- Ely.by login: sign in with your Ely.by username and password so your skin, cape and username carry into multiplayer; accounts are saved alongside offline ones.
+- Discover page: new Categories filter on the right side alongside Minecraft version and loader, so you can browse modpacks by category (Fabric, Forge, adventure, tech, etc.).
+- Polished UI: refined dark/light theme colors, better instance cards with install status tags, toast notifications, clearer download progress cards, and cleaner mod/result cards.
+- Frontend tests: vitest + React Testing Library with unit tests for formatting, translations, HitCard and Pager; runs in CI on every push.
+
 ## 1.1.5
 - Fixed Turkish characters (ğ, ş, ı, İ, ö, ü) appearing as garbled text (mojibake) in Minecraft when launched on Linux/XWayland with XMODIFIERS pointing at an unavailable input-method server.
 - Added Turkish launcher interface and language setting; new instances start Minecraft with Turkish language when Turkish is selected.

@@ -12,11 +12,12 @@ export interface ScanReport { added: number; recognized: number; unknown: number
 export interface UpdateInfo { project_id: string; title: string; current: string; latest: string }
 export type InstallStatus = { state: "missing" | "installing" | "ready" } | { state: "failed"; error: string };
 export interface InstallProgress { instance_id: string; stage: string; file: string; done_bytes: number; total_bytes: number; files_done: number; files_total: number; speed_bps: number; eta_secs: number | null }
-export interface Account { username: string; uuid: string }
+export interface Account { username: string; uuid: string; auth_type?: string; access_token?: string | null }
 export interface JavaInstall { path: string; version: string; major: number; is_64bit: boolean }
 export interface JavaReport { installs: JavaInstall[]; message: string | null; manual: string[]; default: string | null }
 export interface AccountList { active: string | null; accounts: Account[] }
 export interface InstanceSettings { memory_mb: number | null; java_path: string | null; jvm_args: string; width: number | null; height: number | null; fullscreen: boolean }
+export interface Category { category: string; title: string; description: string; icon: string | null; color: number | null; projects_count: number; categories_count: number }
 export type Fetcher = (query: string, sort: string, offset: number, limit: number) => Promise<SearchPage>;
 
 export const api = {
@@ -28,8 +29,9 @@ export const api = {
   gameVersions: () => invoke<string[]>("game_versions"),
   search: (instanceId: string, kind: Kind, query: string, sort: string, offset: number, limit: number) =>
     invoke<SearchPage>("search_mods", { instanceId, kind, query, sort, offset, limit }),
-  searchModpacks: (query: string, sort: string, offset: number, limit: number, mcVersion: string | null, loader: string | null) =>
-    invoke<SearchPage>("search_modpacks", { query, sort, offset, limit, mcVersion, loader }),
+  searchModpacks: (query: string, sort: string, offset: number, limit: number, mcVersion: string | null, loader: string | null, categories: string[] | null) =>
+    invoke<SearchPage>("search_modpacks", { query, sort, offset, limit, mcVersion, loader, categories }),
+  tagCategories: () => invoke<Category[]>("tag_categories"),
   installModpack: (projectId: string, versionId?: string) => invoke<Instance>("install_modpack", { projectId, versionId: versionId ?? null }),
   projectDetails: (projectId: string) => invoke<ProjectDetails>("project_details", { projectId }),
   scanInstance: (instanceId: string) => invoke<ScanReport>("scan_instance", { instanceId }),
@@ -52,6 +54,7 @@ export const api = {
   removeJava: (path: string) => invoke<void>("remove_java", { path }),
   account: () => invoke<Account | null>("get_account"),
   login: (name: string) => invoke<Account>("login_offline", { name }),
+  elyLogin: (username: string, password: string) => invoke<Account>("ely_login", { username, password }),
   accounts: () => invoke<AccountList>("list_accounts"),
   switchAccount: (name: string) => invoke<Account>("switch_account", { name }),
   removeAccount: (name: string) => invoke<void>("remove_account", { name }),

@@ -1,13 +1,23 @@
 //! Offline accounts: the player just types a name. The UUID is the same one a
 //! vanilla offline-mode server derives from that name, so worlds keep their data.
+//! Ely.by accounts: authenticates against https://authserver.ely.by and stores
+//! the access token so the game can launch with online-mode skin/cape support.
 //! Several accounts can be saved; one is active.
 use crate::error::CoreError;
 use md5::{Digest, Md5};
+use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Account { pub username: String, pub uuid: String }
+pub struct Account {
+    pub username: String,
+    pub uuid: String,
+    #[serde(default)]
+    pub auth_type: String, // "offline" or "ely"
+    #[serde(default)]
+    pub access_token: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AccountList { pub active: Option<String>, pub accounts: Vec<Account> }
@@ -26,7 +36,11 @@ pub fn offline_uuid(name: &str) -> String {
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
-fn make(name: &str) -> Account { Account { uuid: offline_uuid(name), username: name.to_string() } }
+fn make_offline(name: &str) -> Account {
+    Account { username: name.to_string(), uuid: offline_uuid(name), auth_type: "offline".to_string(), access_token: None }
+}
+
+fn make(name: &str) -> Account { make_offline(name) }
 
 /// Reads the saved list. Understands the older single-account `account.json` too.
 pub fn list(root: &Path) -> AccountList {
@@ -37,8 +51,10 @@ pub fn list(root: &Path) -> AccountList {
             if validate_name(&old.username).is_ok() { l = AccountList { active: Some(old.username.clone()), accounts: vec![make(&old.username)] }; }
         }
     }
-    // Names are the source of truth; UUIDs are always recomputed.
-    l.accounts = l.accounts.into_iter().filter(|a| validate_name(&a.username).is_ok()).map(|a| make(&a.username)).collect();
+    // Names are the source of truth. Offline UUIDs are recomputed; ely.by accounts keep their server UUID and token.
+    l.accounts = l.accounts.into_iter().filter(|a| validate_name(&a.username).is_ok()).map(|a| {
+        if a.auth_type == "ely" { a } else { make_offline(&a.username) }
+    }).collect();
     if !l.active.as_ref().is_some_and(|a| l.accounts.iter().any(|x| &x.username == a)) { l.active = l.accounts.first().map(|a| a.username.clone()); }
     l
 }
@@ -58,14 +74,50 @@ pub fn load(root: &Path) -> Option<Account> {
     l.accounts.into_iter().find(|a| Some(&a.username) == l.active.as_ref())
 }
 
-/// Adds the account if needed and makes it the active one.
+/// Adds an offline account if needed and makes it the active one.
 pub fn login(root: &Path, name: &str) -> Result<Account, CoreError> {
     let username = validate_name(name)?;
     let mut l = list(root);
-    if !l.accounts.iter().any(|a| a.username == username) { l.accounts.push(make(&username)); }
+    if !l.accounts.iter().any(|a| a.username == username) { l.accounts.push(make_offline(&username)); }
     l.active = Some(username.clone());
     save(root, &l)?;
-    Ok(make(&username))
+    Ok(make_offline(&username))
+}
+
+/// Authenticates with ely.by and saves the account with its access token.
+pub async fn ely_login(root: &Path, username: &str, password: &str) -> Result<Account, CoreError> {
+    let client = Client::new();
+    let value: serde_json::Value = client
+        .post("https://authserver.ely.by/auth/authenticate")
+        .json(&serde_json::json!({
+            "agent": { "name": "Minecraft", "version": 1 },
+            "username": username,
+            "password": password,
+            "requestUser": true,
+        }))
+        .send().await?
+        .error_for_status()?
+        .json().await?;
+
+    let access_token = value["accessToken"].as_str().unwrap_or("").to_string();
+    let profile = &value["selectedProfile"];
+    let name = profile["name"].as_str().unwrap_or(username).to_string();
+    let uuid = profile["id"].as_str().unwrap_or("").to_string();
+
+    if access_token.is_empty() || uuid.is_empty() {
+        return Err(CoreError::ElyAuthFailed("Ely.by did not return an access token or profile.".into()));
+    }
+
+    let account = Account { username: name.clone(), uuid, auth_type: "ely".to_string(), access_token: Some(access_token) };
+    let mut l = list(root);
+    if let Some(existing) = l.accounts.iter_mut().find(|a| a.username == name) {
+        *existing = account.clone();
+    } else {
+        l.accounts.push(account.clone());
+    }
+    l.active = Some(name);
+    save(root, &l)?;
+    Ok(account)
 }
 
 pub fn switch(root: &Path, name: &str) -> Result<Account, CoreError> {
@@ -126,5 +178,17 @@ mod tests {
         let a = load(t.path()).unwrap();
         assert_eq!(a.username, "Old_Timer");
         assert_eq!(a.uuid, offline_uuid("Old_Timer"));
+    }
+    #[test]
+    fn ely_account_is_preserved_in_list() {
+        let t = tempfile::tempdir().unwrap();
+        let a = Account { username: "ElyPlayer".into(), uuid: "11111111-1111-1111-1111-111111111111".into(), auth_type: "ely".into(), access_token: Some("atk123".into()) };
+        let l = AccountList { active: Some("ElyPlayer".into()), accounts: vec![a.clone()] };
+        save(t.path(), &l).unwrap();
+        let listed = list(t.path());
+        assert_eq!(listed.accounts.len(), 1);
+        assert_eq!(listed.accounts[0].auth_type, "ely");
+        assert_eq!(listed.accounts[0].access_token, Some("atk123".into()));
+        assert_eq!(listed.accounts[0].uuid, "11111111-1111-1111-1111-111111111111");
     }
 }

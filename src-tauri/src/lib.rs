@@ -1,6 +1,6 @@
 use blockmc_core::{
     launcher::{account::{self, Account, AccountList}, settings::{self, InstanceSettings}, install::{self, InstallProgress, InstallStatus, Launcher, ProgressFn}, java::{self, JavaInstall}, launch, logging},
-    InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectDetails, ProjectKind, ScanReport, SearchPage, UpdateInfo, VersionInfo,
+    Category, InstalledMod, InstanceConfig, InstanceStore, Loader, Modrinth, ProjectDetails, ProjectKind, ScanReport, SearchPage, UpdateInfo, VersionInfo,
 };
 use serde::Serialize;
 use std::{collections::{HashMap, HashSet, VecDeque}, path::{Path, PathBuf}, process::Command, sync::{Arc, Mutex}};
@@ -93,13 +93,19 @@ async fn search_mods(mr: State<'_, Modrinth>, instance_id: String, kind: Project
 }
 
 #[tauri::command]
-async fn search_modpacks(mr: State<'_, Modrinth>, query: String, sort: String, offset: u32, limit: u32, mc_version: Option<String>, loader: Option<String>) -> Result<SearchPage, String> {
-    mr.search_modpacks(&query, &sort, offset, limit, mc_version.as_deref(), loader.as_deref()).await.map_err(|e| e.to_string())
+async fn search_modpacks(mr: State<'_, Modrinth>, query: String, sort: String, offset: u32, limit: u32, mc_version: Option<String>, loader: Option<String>, categories: Option<Vec<String>>) -> Result<SearchPage, String> {
+    mr.search_modpacks(&query, &sort, offset, limit, mc_version.as_deref(), loader.as_deref(), categories.as_deref()).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn game_versions(mr: State<'_, Modrinth>) -> Result<Vec<String>, String> {
     mr.game_versions().await.map_err(|e| e.to_string())
+}
+
+/// All Modrinth tag categories (for filtering modpacks).
+#[tauri::command]
+async fn tag_categories(mr: State<'_, Modrinth>) -> Result<Vec<Category>, String> {
+    mr.tag_categories().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -291,6 +297,14 @@ fn login_offline(name: String) -> Result<Account, String> {
     Ok(a)
 }
 
+/// Authenticates with ely.by and saves the account with its access token.
+#[tauri::command]
+async fn ely_login(username: String, password: String) -> Result<Account, String> {
+    let a = account::ely_login(&data_root()?, &username, &password).await.map_err(|e| e.to_string())?;
+    log("INFO", &format!("logged in with ely.by as {}", a.username));
+    Ok(a)
+}
+
 #[tauri::command]
 fn list_accounts() -> Result<AccountList, String> { Ok(account::list(&data_root()?)) }
 
@@ -468,9 +482,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            set_language, install_instance, install_states, scan_java, add_java, remove_java, set_default_java, required_java, get_account, login_offline, logout, list_accounts, switch_account, remove_account, get_settings, save_settings, play, stop_game, running_games, game_logs, open_logs_folder,
+            set_language, install_instance, install_states, scan_java, add_java, remove_java, set_default_java, required_java, get_account, login_offline, ely_login, logout, list_accounts, switch_account, remove_account, get_settings, save_settings, play, stop_game, running_games, game_logs, open_logs_folder,
             list_instances, create_instance, rename_instance, duplicate_instance, delete_instance, search_mods, install_project,
-            search_modpacks, game_versions, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, project_versions, set_project_version, project_details, scan_instance, open_link, open_instance_folder
+            search_modpacks, game_versions, tag_categories, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, project_versions, set_project_version, project_details, scan_instance, open_link, open_instance_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running BlockMC");

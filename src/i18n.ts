@@ -84,6 +84,13 @@ const tr: Record<string, string> = {
  "Log in": "Giriş yap",
  "Add an account": "Hesap ekle",
  "Welcome": "Hoş geldin",
+ "Account type": "Hesap türü",
+ "Offline account": "Çevrimdışı hesap",
+ "Ely.by account": "Ely.by hesabı",
+ "Ely.by password": "Ely.by şifresi",
+ "Signs in to Ely.by so your skin, cape and username carry into multiplayer.": "Ely.by ile giriş yaparak cüpeniz, mantleğiniz ve kullanıcı adınız çok oyunculuda devam eder.",
+ "This is an offline account, so there is no password.": "Bu çevrimdışı bir hesap, şifre yok.",
+ "Signing in…": "Giriş yapılıyor…",
  "Type the player name you want to use in Minecraft. This is an offline account, so there is no password.": "Minecraft'ta kullanmak istediğin oyuncu adını yaz. Bu çevrimdışı bir hesap, şifre yok.",
  "Player name": "Oyuncu adı",
  "Pages": "Sayfalar",
@@ -181,7 +188,7 @@ const tr: Record<string, string> = {
  "Delete \"{0}\"?": "\"{0}\" silinsin mi?",
  "This permanently deletes the instance with all of its mods, worlds and settings. This cannot be undone.": "Kurulum, modları, dünyaları ve ayarlarıyla kalıcı olarak silinir. Geri alınamaz.",
  "Delete instance": "Kurulumu sil",
- "BlockMC 1.0.1 · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.": "BlockMC 1.0.1 · Modrinth modlarıyla Minecraft başlatıcısı ve mod yöneticisi. BlockMC; Modrinth, Mojang veya Microsoft ile bağlantılı değildir."
+ "BlockMC · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.": "BlockMC · Modrinth modlarıyla Minecraft başlatıcısı ve mod yöneticisi. BlockMC; Modrinth, Mojang veya Microsoft ile bağlantılı değildir."
 };
 
 let lang: Lang = localStorage.getItem("lang") === "tr" ? "tr" : "en";

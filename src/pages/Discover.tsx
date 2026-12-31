@@ -1,19 +1,22 @@
 import { t } from "../i18n";
 import { useEffect, useState } from "react";
-import { api, Hit } from "../api";
+import { api, Category, Hit } from "../api";
 import ProjectDetail from "../components/ProjectDetail";
 import Browse from "../components/Browse";
 
 export default function Discover({ onInstalled }: { onInstalled: () => void }) {
   const [versions, setVersions] = useState<string[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [mc, setMc] = useState("");
   const [loader, setLoader] = useState("");
+  const [cat, setCat] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [picking, setPicking] = useState<{ hit: Hit; tab: "about" | "download" } | null>(null);
 
   useEffect(() => { api.gameVersions().then(setVersions).catch(() => setVersions([])); }, []);
+  useEffect(() => { api.tagCategories().then(setCategories).catch(() => setCategories([])); }, []);
 
   async function install(h: Hit, versionId?: string) {
     if (busy) return;
@@ -22,6 +25,10 @@ export default function Discover({ onInstalled }: { onInstalled: () => void }) {
     catch (e) { setError(String(e)); }
     setBusy("");
   }
+
+  const toggleCat = (c: string) => {
+    setCat((prev) => prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]);
+  };
 
   return (
     <>
@@ -35,8 +42,8 @@ export default function Discover({ onInstalled }: { onInstalled: () => void }) {
         onPick={(v) => { const h = picking.hit; setPicking(null); install(h, v.id); }} />}
       <Browse
         hint={t("Search modpacks")}
-        extraKey={`${mc}|${loader}`}
-        fetchPage={(q, s, o, l) => api.searchModpacks(q, s, o, l, mc || null, loader || null)}
+        extraKey={`${mc}|${loader}|${cat.sort().join(",")}`}
+        fetchPage={(q, s, o, l) => api.searchModpacks(q, s, o, l, mc || null, loader || null, cat.length ? cat : null)}
         filters={
           <div className="toolbar">
 
@@ -51,6 +58,16 @@ export default function Discover({ onInstalled }: { onInstalled: () => void }) {
                 <option value="">{t("Any loader")}</option><option value="fabric">Fabric</option><option value="forge">Forge</option>
                 <option value="neoforge">NeoForge</option><option value="quilt">Quilt</option>
               </select></label>
+            <div className="lab" style={{ minWidth: 140, display: "flex", flexDirection: "column", gap: 6 }}>
+              <span style={{ fontSize: 13, color: "var(--muted)" }}>{t("Categories")}</span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {categories.map((c) => (
+                  <button key={c.category} type="button" aria-pressed={cat.includes(c.category)} onClick={() => toggleCat(c.category)} style={{ padding: "6px 10px", borderRadius: 6, fontSize: 12, border: "1px solid var(--line)", background: cat.includes(c.category) ? "var(--accent-soft)" : "var(--card)", color: cat.includes(c.category) ? "var(--accent)" : "var(--muted)" }}>
+                    {c.title}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         }
         onOpen={(h) => setPicking({ hit: h, tab: "about" })}

@@ -39,6 +39,18 @@ pub struct ProjectDetails {
     #[serde(default)] pub project_type: String,
 }
 
+/// A Modrinth tag category (e.g. fabric, forge, adventure).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Category {
+    #[serde(default)] pub category: String,
+    #[serde(default)] pub title: String,
+    #[serde(default)] pub description: String,
+    #[serde(default)] pub icon: Option<String>,
+    #[serde(default)] pub color: Option<u32>,
+    #[serde(default)] pub projects_count: u64,
+    #[serde(default)] pub categories_count: u64,
+}
+
 /// What a scan of an instance's folders found.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ScanReport {
@@ -126,7 +138,7 @@ impl Modrinth {
         self.search_raw(query, facets, sort, offset, limit).await
     }
 
-    pub async fn search_modpacks(&self, query: &str, sort: &str, offset: u32, limit: u32, mc_version: Option<&str>, loader: Option<&str>) -> Result<SearchPage, CoreError> {
+    pub async fn search_modpacks(&self, query: &str, sort: &str, offset: u32, limit: u32, mc_version: Option<&str>, loader: Option<&str>, categories: Option<&[String]>) -> Result<SearchPage, CoreError> {
         let mut facets: Vec<Vec<String>> = vec![vec!["project_type:modpack".to_string()]];
         if let Some(v) = mc_version.filter(|v| !v.is_empty()) {
             if !valid_mc_version(v) { return Err(CoreError::Unsupported("Invalid Minecraft version.".into())) }
@@ -136,7 +148,16 @@ impl Modrinth {
             if !["fabric", "forge", "neoforge", "quilt"].contains(&l) { return Err(CoreError::Unsupported("Unknown mod loader.".into())) }
             facets.push(vec![format!("categories:{l}")]);
         }
+        if let Some(cats) = categories.filter(|c| !c.is_empty()) {
+            facets.push(cats.iter().map(|c| format!("categories:{c}")).collect());
+        }
         self.search_raw(query, facets, sort, offset, limit).await
+    }
+
+    /// All tag categories Modrinth knows about (e.g. fabric, forge, adventure, tech).
+    pub async fn tag_categories(&self) -> Result<Vec<Category>, CoreError> {
+        let cats: Vec<Category> = self.http.get(format!("{API}/tag/category")).send().await?.error_for_status()?.json().await?;
+        Ok(cats)
     }
 
     /// Release versions Modrinth knows about, newest first, down to 1.8.

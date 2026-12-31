@@ -26,11 +26,11 @@ pub fn build(root: &Path, inst_dir: &Path, p: &LaunchProfile, acc: &Account, jav
     let vars: Vec<(&str, String)> = vec![
         ("auth_player_name", acc.username.clone()),
         ("auth_uuid", acc.uuid.clone()),
-        ("auth_access_token", "0".into()),
-        ("auth_session", "0".into()),
+        ("auth_access_token", acc.access_token.clone().unwrap_or_else(|| "0".to_string())),
+        ("auth_session", if acc.auth_type == "ely" { acc.access_token.clone().unwrap_or_default() } else { "0".into() }),
         ("auth_xuid", "0".into()),
         ("clientid", "0".into()),
-        ("user_type", "legacy".into()),
+        ("user_type", if acc.auth_type == "ely" { "mojang" } else { "legacy" }.into()),
         ("user_properties", "{}".into()),
         ("version_name", p.version_id.clone()),
         ("version_type", "release".into()),
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn builds_a_complete_command() {
-        let acc = Account { username: "Alex".into(), uuid: "u-u-i-d".into() };
+        let acc = Account { username: "Alex".into(), uuid: "u-u-i-d".into(), auth_type: "offline".into(), access_token: None };
         let java = JavaInstall { path: "/usr/bin/java".into(), version: "21".into(), major: 21, is_64bit: true };
         let spec = build(Path::new("/r"), Path::new("/r/instances/x"), &profile(), &acc, &java, &InstanceSettings { memory_mb: Some(2048), jvm_args: "-XX:+UseZGC".into(), width: Some(1280), height: Some(720), fullscreen: true, ..Default::default() });
         assert_eq!(spec.args[0], "-Xmx2048M");
