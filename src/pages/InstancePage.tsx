@@ -33,6 +33,18 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
     try { const msg = await fn(); if (msg) setNote(msg); await reload(); } catch (e) { setError(String(e)); }
     setBusy((b) => { const n = new Set(b); n.delete(key); return n; });
   }
+
+  const updateAll = useCallback(async () => {
+    const u = await api.checkUpdates(instance.id);
+    setUpdates(u);
+    const toUpdate = u.filter((x) => installed.some((m) => m.project_id === x.project_id));
+    if (toUpdate.length === 0) { setNote(t("Everything is up to date.")); return; }
+    setBusy((b) => new Set(b).add("updateall"));
+    const msgs = await Promise.all(toUpdate.map((x) => api.update(instance.id, x.project_id)));
+    setBusy((b) => { const n = new Set(b); n.delete("updateall"); return n; });
+    setNote(t("{0} updated.", toUpdate.length));
+    await reload();
+  }, [instance.id, installed, api, setUpdates, setNote, reload]);
   const isInstalled = (id: string) => installed.some((i) => i.project_id === id);
 
   return (
@@ -83,6 +95,11 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
               onClick={() => work("check", async () => { const u = await api.checkUpdates(instance.id); setUpdates(u); return u.length ? t("{0} update(s) available.", u.length) : t("Everything is up to date."); })}>
 
               {busy.has("check") ? t("Checking…") : t("Check for updates")}
+            </button>
+            <button className="btn" disabled={busy.has("updateall") || installed.length === 0}
+              onClick={updateAll}>
+
+              {busy.has("updateall") ? t("Updating all…") : t("Update all")}
             </button>
             <button className="btn" disabled={busy.has("scan")}
               onClick={() => work("scan", async () => { const r = await api.scanInstance(instance.id); return r.added === 0 ? t("Scan finished. Nothing new: every file in the mods, resource packs and shader packs folders is already in the list.") : t("Scan finished: found {0} new file{1}. {2} recognised on Modrinth{3}.", r.added, r.added === 1 ? "" : "s", r.recognized, r.unknown ? t(", {0} not on Modrinth (listed by file name)", r.unknown) : ""); })}>

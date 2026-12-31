@@ -169,6 +169,7 @@ const tr: Record<string, string> = {
  "Not on Modrinth": "Modrinth'te yok",
  "{0} updated to {1}.": "{0}, {1} sürümüne güncellendi.",
  "Update to": "Güncelle:",
+ "Update all": "Tümünü güncelle",
  "Version…": "Sürüm…",
  "Search {0} for Minecraft {1}": "Minecraft {1} için {0} ara",
  "✓ Installed": "✓ Kurulu",
