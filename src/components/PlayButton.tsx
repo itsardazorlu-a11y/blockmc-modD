@@ -5,7 +5,6 @@ import { pct } from "../format";
 import { useLauncher } from "../launcher";
 
 /** One button that is Install / Downloading / Play / Stop depending on the instance's state. */
-/** One button that is Install / Downloading / Play / Stop depending on the instance's state. */
 export default function PlayButton({ id, onError }: { id: string; onError: (m: string) => void }) {
   const { status, progress, running, refresh } = useLauncher();
   const [busy, setBusy] = useState(false);

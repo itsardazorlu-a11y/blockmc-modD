@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
-import { api, Instance, loaderLabel } from "../api";
+import { api, Instance, InstallStatus, loaderLabel } from "../api";
 import CreateInstance from "../components/CreateInstance";
 import { ConfirmDialog, RenameDialog } from "../components/Dialogs";
 import InstallBar from "../components/InstallBar";
@@ -8,6 +8,13 @@ import { JavaNotice } from "../components/JavaPanel";
 import PlayButton from "../components/PlayButton";
 import { useLauncher } from "../launcher";
 import InstancePage from "./InstancePage";
+
+function statusTag(st: InstallStatus | undefined) {
+  if (!st) return <span className="tag tag-new">{t("Ready to install")}</span>;
+  if (st.state === "ready") return <span className="tag tag-ok">{t("Ready")}</span>;
+  if (st.state === "installing") return <span className="tag tag-warn">{t("Installing…")}</span>;
+  return <span className="tag tag-warn">{t("Failed")}</span>;
+}
 
 export default function Library({ onDiscover }: { onDiscover: () => void }) {
   const [items, setItems] = useState<Instance[]>([]);
@@ -18,7 +25,7 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<Instance | null>(null);
   const [renaming, setRenaming] = useState<Instance | null>(null);
-  const { refresh } = useLauncher();
+  const { status, refresh } = useLauncher();
 
   const load = () => api.list().then(setItems).catch((e) => setError(String(e)));
   useEffect(() => { load(); }, []);
@@ -39,9 +46,11 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
     <>
 
       <div className="head">
-
-        <h1>Library</h1>
-        <input className="field" style={{ width: 220 }} placeholder={t("Search instances")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <div>
+          <h1>Library</h1>
+          <p className="sub">{t("Your instances. Each one is an isolated set of mods, resource packs and shaders for one Minecraft version.")}</p>
+        </div>
+        <input className="field" style={{ width: 260 }} placeholder={t("Search instances")} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="seg" role="group" aria-label={t("View")}>
 
           <button aria-pressed={view === "grid"} onClick={() => setView("grid")}>{t("Grid")}</button>
@@ -55,8 +64,8 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
         <div className="empty">
 
           <h2>{t("No instances yet")}</h2>
-          <p>{t("An instance is an isolated set of mods, resource packs and shaders for one Minecraft version.")}</p>
-          <div className="row" style={{ justifyContent: "center" }}>
+          <p>{t("Create your first instance to get started, or browse modpacks to install one straight into your Library.")}</p>
+          <div className="row" style={{ justifyContent: "center", gap: 12 }}>
 
             <button className="btn primary" onClick={() => setCreating(true)}>{t("Create an instance")}</button>
             <button className="btn" onClick={onDiscover}>{t("Browse modpacks")}</button>
@@ -69,7 +78,7 @@ export default function Library({ onDiscover }: { onDiscover: () => void }) {
             <div className="card inst" key={i.id}>
 
               <div className="icon">{i.name.charAt(0).toUpperCase()}</div>
-              <div className="grow"><strong>{i.name}</strong><div className="tags"><span className="tag">{i.mc_version}</span><span className="tag">{loaderLabel(i.loader)}</span></div><InstallBar id={i.id} /></div>
+              <div className="grow"><strong>{i.name}</strong><div className="tags"><span className="tag">{i.mc_version}</span><span className="tag">{loaderLabel(i.loader)}</span>{statusTag(status[i.id])}</div><InstallBar id={i.id} /></div>
               <div className="row">
 
                 <PlayButton id={i.id} onError={setError} />

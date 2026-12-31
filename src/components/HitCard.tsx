@@ -11,7 +11,10 @@ export default function HitCard({ hit, action, onOpen }: { hit: Hit; action: Rea
       {hit.icon_url ? <img className="icon big" src={hit.icon_url} alt="" loading="lazy" /> : <div className="icon big">{hit.title.charAt(0).toUpperCase()}</div>}
       <div className="grow">
 
-        <div>{onOpen ? <button className="titlebtn" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{hit.title}</button> : <strong>{hit.title}</strong>} <span className="meta">{t("by")}{" "}{hit.author}</span></div>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+          {onOpen ? <button className="titlebtn" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{hit.title}</button> : <strong>{hit.title}</strong>}
+          <span className="meta">{t("by")}{" "}{hit.author}</span>
+        </div>
         <p className="desc">{hit.description}</p>
         <div className="tags">{hit.categories.slice(0, 5).map((c) => <span className="tag" key={c}>{c}</span>)}</div>
       </div>

@@ -3,6 +3,7 @@ import { Account, AccountList, api } from "./api";
 import { t, useLang } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import Login from "./components/Login";
+import Toast, { ToastProvider } from "./components/Toast";
 import { LauncherProvider, useLauncher } from "./launcher";
 import Library from "./pages/Library";
 import Discover from "./pages/Discover";
@@ -63,5 +64,12 @@ export default function App() {
   }, []);
   if (account === undefined) return null;
   if (account === null) return <Login onDone={setAccount} />;
-  return <LauncherProvider><Shell account={account} onChange={setAccount} onLogout={() => setAccount(null)} /></LauncherProvider>;
+  return (
+    <LauncherProvider>
+      <ToastProvider>
+        <Shell account={account} onChange={setAccount} onLogout={() => setAccount(null)} />
+        <Toast />
+      </ToastProvider>
+    </LauncherProvider>
+  );
 }

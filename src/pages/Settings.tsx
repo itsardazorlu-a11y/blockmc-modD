@@ -11,7 +11,12 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
   return (
     <>
 
-      <div className="head"><h1>{t("Settings")}</h1></div>
+      <div className="head">
+        <div>
+          <h1>{t("Settings")}</h1>
+          <p className="sub">{t("Appearance, language, Java, data folder and logs.")}</p>
+        </div>
+      </div>
       <section className="panel">
 
         <h2>{t("Appearance")}</h2>
@@ -24,6 +29,7 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
       <section className="panel">
 
         <h2>{t("Language")}</h2>
+        <p className="meta">{t("The launcher interface and in-game language for new instances.")}</p>
         <div className="seg" role="group" aria-label={t("Language")}>
 
           <button aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</button>
@@ -45,7 +51,7 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
         <p className="meta">{t("The launcher keeps a log of installs, logins and game launches. Each instance also saves the game's output.")}</p>
         <button className="btn" onClick={() => api.openLogsFolder().catch((e) => setError(String(e)))}>{t("Open logs folder")}</button>
       </section>
-      <section className="panel"><h2>{t("About")}</h2><p className="meta">{t("BlockMC 1.0.1 · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.")}</p></section>
+      <section className="panel"><h2>{t("About")}</h2><p className="meta">{t("BlockMC · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.")}</p></section>
     </>
   );
 }

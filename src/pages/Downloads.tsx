@@ -17,9 +17,19 @@ export default function Downloads() {
   return (
     <>
 
-      <div className="head"><h1>{t("Downloads")}</h1>{active.length > 0 && <span className="tag">{fmtSpeed(totalSpeed)}</span>}</div>
+      <div className="head">
+        <div>
+          <h1>{t("Downloads")}</h1>
+          <p className="sub">{t("Live progress for game and mod downloads across all your instances.")}</p>
+        </div>
+        {active.length > 0 && <span className="badge">{fmtSpeed(totalSpeed)}</span>}
+      </div>
       {active.length === 0 && installing.length === 0 ? (
-        <div className="empty"><h2>{t("Nothing is downloading")}</h2><p>{t("When you create an instance, Minecraft and its mod loader download here, with live progress and speed.")}</p></div>
+        <div className="empty">
+
+          <h2>{t("Nothing is downloading")}</h2>
+          <p>{t("When you create an instance or install a modpack, Minecraft and its files download here with live progress and speed.")}</p>
+        </div>
       ) : (
         <div className="list">
 
@@ -33,13 +43,13 @@ export default function Downloads() {
 
                 <div className="grow">
 
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline" }}>
 
                     <strong>{names[p.instance_id] ?? p.instance_id}</strong>
                     <span className="meta">{known ? `${pct(p.done_bytes, p.total_bytes)}%` : ""}</span>
                   </div>
                   <div className="meta">{p.stage}{p.file && known ? ` · ${p.file}` : ""}</div>
-                  <div className={`bar ${known ? "" : "indeterminate"}`}><i style={{ width: known ? `${pct(p.done_bytes, p.total_bytes)}%` : undefined }} /></div>
+                  <div className={`bar ${known ? "" : "indeterminate"}`} role="progressbar" aria-valuenow={known ? pct(p.done_bytes, p.total_bytes) : undefined}><i style={{ width: known ? `${pct(p.done_bytes, p.total_bytes)}%` : undefined }} /></div>
                   {known && <div className="meta">{fmtBytes(p.done_bytes)}{" "}{t("of")}{" "}{fmtBytes(p.total_bytes)} · {fmtSpeed(p.speed_bps)} · {fmtEta(p.eta_secs)} · {p.files_done}/{p.files_total}{" "}{t("files")}</div>}
                 </div>
               </div>
