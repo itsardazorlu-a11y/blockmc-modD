@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 export type Loader = "vanilla" | "fabric" | "forge" | "neoforge" | "quilt";
 export type Kind = "mod" | "resourcepack" | "shader";
 export interface Instance { id: string; name: string; mc_version: string; loader: Loader; loader_version: string | null }
-export interface Hit { project_id: string; title: string; description: string; icon_url: string | null; downloads: number; follows: number; author: string; categories: string[] }
+export interface Hit { project_id: string; title: string; description: string; icon_url: string | null; downloads: number; follows: number; author: string; categories: string[]; date_modified?: string | null; client_side?: string | null; server_side?: string | null }
 export interface SearchPage { hits: Hit[]; total_hits: number }
 export interface InstalledMod { project_id: string; version_id: string; title: string; version_number: string; kind: Kind; filename: string; sha512: string; requires: string[] }
 export interface VersionInfo { id: string; name: string; version_number: string; version_type: string; game_versions: string[]; loaders: string[]; date_published: string; filename: string | null }
@@ -17,7 +17,7 @@ export interface JavaInstall { path: string; version: string; major: number; is_
 export interface JavaReport { installs: JavaInstall[]; message: string | null; manual: string[]; default: string | null }
 export interface AccountList { active: string | null; accounts: Account[] }
 export interface InstanceSettings { memory_mb: number | null; java_path: string | null; jvm_args: string; width: number | null; height: number | null; fullscreen: boolean }
-export interface Category { category: string; title: string; description: string; icon: string | null; color: number | null; projects_count: number; categories_count: number }
+export interface Category { icon?: string | null; name: string; project_type: string; header: string }
 export type Fetcher = (query: string, sort: string, offset: number, limit: number) => Promise<SearchPage>;
 
 export const api = {
@@ -29,8 +29,8 @@ export const api = {
   gameVersions: () => invoke<string[]>("game_versions"),
   search: (instanceId: string, kind: Kind, query: string, sort: string, offset: number, limit: number) =>
     invoke<SearchPage>("search_mods", { instanceId, kind, query, sort, offset, limit }),
-  searchModpacks: (query: string, sort: string, offset: number, limit: number, mcVersion: string | null, loader: string | null, categories: string[] | null) =>
-    invoke<SearchPage>("search_modpacks", { query, sort, offset, limit, mcVersion, loader, categories }),
+  searchModpacks: (query: string, sort: string, offset: number, limit: number, mcVersion: string | null, loader: string | null, categories: string[] | null, environments: string[] | null = null) =>
+    invoke<SearchPage>("search_modpacks", { query, sort, offset, limit, mcVersion, loader, categories, environments }),
   tagCategories: () => invoke<Category[]>("tag_categories"),
   installModpack: (projectId: string, versionId?: string) => invoke<Instance>("install_modpack", { projectId, versionId: versionId ?? null }),
   projectDetails: (projectId: string) => invoke<ProjectDetails>("project_details", { projectId }),

@@ -93,8 +93,8 @@ async fn search_mods(mr: State<'_, Modrinth>, instance_id: String, kind: Project
 }
 
 #[tauri::command]
-async fn search_modpacks(mr: State<'_, Modrinth>, query: String, sort: String, offset: u32, limit: u32, mc_version: Option<String>, loader: Option<String>, categories: Option<Vec<String>>) -> Result<SearchPage, String> {
-    mr.search_modpacks(&query, &sort, offset, limit, mc_version.as_deref(), loader.as_deref(), categories.as_deref()).await.map_err(|e| e.to_string())
+async fn search_modpacks(mr: State<'_, Modrinth>, query: String, sort: String, offset: u32, limit: u32, mc_version: Option<String>, loader: Option<String>, categories: Option<Vec<String>>, environments: Option<Vec<String>>) -> Result<SearchPage, String> {
+    mr.search_modpacks(&query, &sort, offset, limit, mc_version.as_deref(), loader.as_deref(), categories.as_deref(), environments.as_deref()).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

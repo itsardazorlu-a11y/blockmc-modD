@@ -188,7 +188,32 @@ const tr: Record<string, string> = {
  "Delete \"{0}\"?": "\"{0}\" silinsin mi?",
  "This permanently deletes the instance with all of its mods, worlds and settings. This cannot be undone.": "Kurulum, modları, dünyaları ve ayarlarıyla kalıcı olarak silinir. Geri alınamaz.",
  "Delete instance": "Kurulumu sil",
- "BlockMC · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.": "BlockMC · Modrinth modlarıyla Minecraft başlatıcısı ve mod yöneticisi. BlockMC; Modrinth, Mojang veya Microsoft ile bağlantılı değildir."
+ "BlockMC · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.": "BlockMC · Modrinth modlarıyla Minecraft başlatıcısı ve mod yöneticisi. BlockMC; Modrinth, Mojang veya Microsoft ile bağlantılı değildir.",
+ "Game version": "Oyun sürümü",
+ "Search...": "Ara...",
+ "Search versions": "Sürüm ara",
+ "More": "Daha fazla",
+ "Less": "Daha az",
+ "Environment": "Ortam",
+ "Client": "İstemci",
+ "Server": "Sunucu",
+ "Client and server": "İstemci ve sunucu",
+ "Client only": "Yalnız istemci",
+ "Server only": "Yalnız sunucu",
+ "Unknown": "Bilinmiyor",
+ "Category": "Kategori",
+ "{0} items": "{0} öğe",
+ "Search modpacks...": "Mod paketi ara...",
+ "Adventure": "Macera",
+ "Challenging": "Zorlu",
+ "Combat": "Savaş",
+ "Kitchen sink": "Her şey dahil",
+ "Lightweight": "Hafif",
+ "Magic": "Büyü",
+ "Multiplayer": "Çok oyunculu",
+ "Optimization": "Optimizasyon",
+ "Quests": "Görevler",
+ "Technology": "Teknoloji"
 };
 
 let lang: Lang = localStorage.getItem("lang") === "tr" ? "tr" : "en";

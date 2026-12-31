@@ -20,6 +20,12 @@ pub struct Hit {
     #[serde(default)] pub author: String,
     #[serde(default)] pub follows: u64,
     #[serde(default)] pub categories: Vec<String>,
+    /// ISO-8601 timestamp of the last project update (for "4 days ago").
+    #[serde(default)] pub date_modified: Option<String>,
+    /// Modrinth's client side support: required / optional / unsupported.
+    #[serde(default)] pub client_side: Option<String>,
+    /// Modrinth's server side support: required / optional / unsupported.
+    #[serde(default)] pub server_side: Option<String>,
 }
 /// Everything the project page shows besides the version list.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,16 +45,13 @@ pub struct ProjectDetails {
     #[serde(default)] pub project_type: String,
 }
 
-/// A Modrinth tag category (e.g. fabric, forge, adventure).
+/// A Modrinth tag category (e.g. adventure, optimization, fabric) as returned by /tag/category.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Category {
-    #[serde(default)] pub category: String,
-    #[serde(default)] pub title: String,
-    #[serde(default)] pub description: String,
     #[serde(default)] pub icon: Option<String>,
-    #[serde(default)] pub color: Option<u32>,
-    #[serde(default)] pub projects_count: u64,
-    #[serde(default)] pub categories_count: u64,
+    #[serde(default)] pub name: String,
+    #[serde(default)] pub project_type: String,
+    #[serde(default)] pub header: String,
 }
 
 /// What a scan of an instance's folders found.
@@ -138,7 +141,7 @@ impl Modrinth {
         self.search_raw(query, facets, sort, offset, limit).await
     }
 
-    pub async fn search_modpacks(&self, query: &str, sort: &str, offset: u32, limit: u32, mc_version: Option<&str>, loader: Option<&str>, categories: Option<&[String]>) -> Result<SearchPage, CoreError> {
+    pub async fn search_modpacks(&self, query: &str, sort: &str, offset: u32, limit: u32, mc_version: Option<&str>, loader: Option<&str>, categories: Option<&[String]>, environments: Option<&[String]>) -> Result<SearchPage, CoreError> {
         let mut facets: Vec<Vec<String>> = vec![vec!["project_type:modpack".to_string()]];
         if let Some(v) = mc_version.filter(|v| !v.is_empty()) {
             if !valid_mc_version(v) { return Err(CoreError::Unsupported("Invalid Minecraft version.".into())) }
@@ -150,6 +153,15 @@ impl Modrinth {
         }
         if let Some(cats) = categories.filter(|c| !c.is_empty()) {
             facets.push(cats.iter().map(|c| format!("categories:{c}")).collect());
+        }
+        if let Some(envs) = environments.filter(|e| !e.is_empty()) {
+            for env in envs {
+                match env.as_str() {
+                    "client" => facets.push(vec!["client_side:required".into(), "client_side:optional".into()]),
+                    "server" => facets.push(vec!["server_side:required".into(), "server_side:optional".into()]),
+                    _ => return Err(CoreError::Unsupported("Unknown environment.".into())),
+                }
+            }
         }
         self.search_raw(query, facets, sort, offset, limit).await
     }
