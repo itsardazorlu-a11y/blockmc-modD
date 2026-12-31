@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.3
+- Added "Update all" button on the instance management screen: checks for updates on all installed mods and updates those that have new versions available.
+
 ## 1.3.2
 - Fixed Ely.by login with authlib-injector/Yggdrasil integration: properly authenticates via the Ely.by authserver, stores access token + client token + API root, and adds authlib-injector as a Java agent at launch so Minecraft can use online-mode skins/capes and join online servers.
 - Fixed username field: removed 16-character limit so emails and longer player names can be entered.

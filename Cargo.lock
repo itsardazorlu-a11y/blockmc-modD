@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "blockmc"
-version = "1.3.2"
+version = "1.3.3"
 dependencies = [
  "blockmc-core",
  "dirs 5.0.1",
