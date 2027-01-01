@@ -2,7 +2,6 @@
 
 **Mod and modpack manager for Minecraft Java Edition**, built with Tauri 2, Rust, and React/TypeScript.
 
-![BlockMC Screenshot](https://github.com/itsardazorlu-a11y/blockmc-modD/raw/main/src/styles/assets/screenshot.png?raw=true)
 
 *Available on: Ubuntu/Debian Linux, Windows*
 
