@@ -103,7 +103,7 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
           <div className="update-note">{note}</div>
         )}
         <p className="meta meta-version">
-          v1.3.4 • {t("Updates checked live from GitHub releases")}
+          v1.3.5 • {t("Updates checked live from GitHub releases")}
         </p>
       </section>
     </>
