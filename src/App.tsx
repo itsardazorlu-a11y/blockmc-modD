@@ -9,6 +9,7 @@ import Library from "./pages/Library";
 import Discover from "./pages/Discover";
 import Downloads from "./pages/Downloads";
 import Settings from "./pages/Settings";
+import FirstRun from "./components/FirstRun";
 
 type Page = "library" | "discover" | "downloads" | "settings";
 const NAV: { id: Page; label: string }[] = [
@@ -58,12 +59,32 @@ function Shell({ account, onChange, onLogout }: { account: Account; onChange: (a
 
 export default function App() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  const [firstRunShown, setFirstRunShown] = useState(false);
+
   useEffect(() => {
     document.documentElement.dataset.theme = (localStorage.getItem("theme") as string) ?? "dark";
     api.account().then(setAccount).catch(() => setAccount(null));
+    // Check if this is first run: no account and no data folder content
+    api.dataFolder().then((folder) => {
+      const hasData = folder && folder.length > 0;
+      if (!hasData && !account) {
+        setFirstRunShown(true);
+      }
+    }).catch(() => {
+      // No data folder yet - first run
+      if (!account) {
+        setFirstRunShown(true);
+      }
+    });
   }, []);
+
+  if (firstRunShown) {
+    return <FirstRun onComplete={() => setFirstRunShown(false)} />;
+  }
+
   if (account === undefined) return null;
   if (account === null) return <Login onDone={setAccount} />;
+
   return (
     <LauncherProvider>
       <ToastProvider>

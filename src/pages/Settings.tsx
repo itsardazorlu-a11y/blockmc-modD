@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { setLang, t, useLang } from "../i18n";
-import { api } from "../api";
+import { invoke } from "@tauri-apps/api/core";
 import { JavaPanel } from "../components/JavaPanel";
+import { api } from "../api";
 
 export default function Settings({ theme, setTheme }: { theme: "dark" | "light"; setTheme: (t: "dark" | "light") => void }) {
   const lang = useLang();
   const [dir, setDir] = useState("");
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
   useEffect(() => { api.dataFolder().then(setDir).catch((e) => setError(String(e))); }, []);
   return (
     <>
@@ -51,7 +53,14 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
         <p className="meta">{t("The launcher keeps a log of installs, logins and game launches. Each instance also saves the game's output.")}</p>
         <button className="btn" onClick={() => api.openLogsFolder().catch((e) => setError(String(e)))}>{t("Open logs folder")}</button>
       </section>
-      <section className="panel"><h2>{t("About")}</h2><p className="meta">{t("BlockMC · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.")}</p></section>
+      <section className="panel">
+
+        <h2>{t("About")}</h2>
+        <p className="meta">{t("BlockMC · Minecraft launcher and mod manager, with mods from Modrinth. BlockMC is not affiliated with Modrinth, Mojang or Microsoft.")}</p>
+        <button className="btn" onClick={() => invoke<string>("check_for_update").then((msg) => setNote(msg))}>
+          {t("Check for updates")}
+        </button>
+      </section>
     </>
   );
 }

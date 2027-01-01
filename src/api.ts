@@ -76,3 +76,4 @@ export const LOADERS: { id: Loader; label: string }[] = [
   { id: "neoforge", label: "NeoForge" }, { id: "quilt", label: "Quilt" },
 ];
 export const loaderLabel = (l: Loader) => LOADERS.find((x) => x.id === l)!.label;
+export const checkForUpdate = () => invoke<string>("check_for_update");
