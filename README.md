@@ -2,25 +2,33 @@
 
 **Mod and modpack manager for Minecraft Java Edition**, built with Tauri 2, Rust, and React/TypeScript.
 
+![BlockMC Screenshot](https://github.com/itsardazorlu-a11y/blockmc-modD/raw/main/src/styles/assets/screenshot.png?raw=true)
 
 *Available on: Ubuntu/Debian Linux, Windows*
 
 ---
 
-## 📦 Release v1.3.3
+## 📦 Release v1.3.6
 
 **New in this release:**
+
 - **"Update All"** button on instance management screen — checks for updates on all installed mods and updates those with new versions available (skips if fewer than 3 updates, suggests manual clicking instead)
 - **Ely.by login** with full authlib-injector/Yggdrasil integration: authenticates via `https://authserver.ely.by/auth/authenticate`, stores `access_token` + `client_token` + `api_root`, and injects authlib-injector as a Java agent at launch so Minecraft can use online-mode skins/capes and join online servers
 - **Username field** — removed 16-character limit; now accepts emails and longer player names
 - **Login form** — toggle buttons fixed to prevent accidental form submission
 - **Discover page** — refreshed Modrinth-style layout with left sidebar filters (version search, loader chips, environment tags, category icons with images), larger result cards showing environment/tags/loaders/downloads/followers, top-right pagination, and sort/view pill selects
 - **Backend** — environment filtering in modpack search, fixed Modrinth category metadata, added `date_modified`, `client_side`, `server_side` fields to search results
+- **Forge & NeoForge installation** — Forge and NeoForge loaders now supported alongside Vanilla, Fabric, and Quilt
+- **Version synchronization** — installer assets now correctly match the release tag (v1.3.6)
+- **Settings update check** — "Check for updates" button in Settings header with toast notifications
+- **Copy data folder path** — clipboard button added to Settings → Your data section
+- **Interactive panels** — hover effects on settings panels for better UI feedback
 
-**Installers (v1.3.3):**
-- `BlockMC_1.3.3_amd64.deb` & `BlockMC_1.3.3_amd64.AppImage` (Ubuntu/Debian)
-- `BlockMC_1.3.3_x64-setup.exe` & `BlockMC_1.3.3_x64_en-US.msi` (Windows)
-- `BlockMC-1.3.3-1.x86_64.rpm` (RPM-based)
+**Installers (v1.3.6):**
+
+- `BlockMC_1.3.6_amd64.deb` & `BlockMC_1.3.6_amd64.AppImage` (Ubuntu/Debian)
+- `BlockMC_1.3.6_x64-setup.exe` & `BlockMC_1.3.6_x64_en-US.msi` (Windows)
+- `BlockMC-1.3.6-1.x86_64.rpm` (RPM-based)
 
 **Full changelog:** [CHANGELOG.md](CHANGELOG.md)
 
@@ -29,6 +37,7 @@
 ## ✨ Features
 
 ### Instance Management
+
 - Create, rename, duplicate, and delete isolated Minecraft instances
 - Each instance has its own Java version, memory settings, and mod list
 - Modrinth mod/resourcepack/shader search with sorting, paging, and filter chips
@@ -36,6 +45,7 @@
 - SHA-512 verified downloads from trusted Modrinth hosts
 
 ### Modrinth Browsing
+
 - **Discover page** — Modrinth-style modpack browser with category filters
 - Version & loader filters (Fabric, Forge, NeoForge, Quilt)
 - Environment tags (Client-only, Server-only, Both)
@@ -44,6 +54,7 @@
 - Top-right numbered pagination
 
 ### Authentication
+
 - **Offline accounts** — just type a player name, worlds keep their data
 - **Ely.by login** — sign in with username/password; skin, cape, and username carry into multiplayer
   - Authenticated via `https://authserver.ely.by/auth/authenticate`
@@ -52,6 +63,7 @@
 - Multiple accounts saved; one active at a time
 
 ### UI & Polish
+
 - Dark and light themes with refined color palette
 - Instance cards with install status tags (Ready / Installing / Failed)
 - Toast notifications for install progress and errors
@@ -59,6 +71,7 @@
 - Result cards showing environment tags, categories, loaders, downloads/followers
 
 ### Cross-Platform
+
 - **Ubuntu/Debian**: `.deb`, `.AppImage`, `.rpm` packages
 - **Windows**: `.msi`, `.exe` installers
 - Built with Tauri 2 + Rust backend + React frontend
@@ -68,9 +81,11 @@
 ## 🚀 Quick Start
 
 ### Download
+
 Pre-built installers are available on the [GitHub Releases page](https://github.com/itsardazorlu-a11y/blockmc-modD/releases).
 
 ### First Run
+
 1. Install the `.deb` or `.exe` package
 2. BlockMC will start and prompt for account login
 3. Choose "Offline account" to start without logging in, or "Ely.by account" to sign in
@@ -78,6 +93,7 @@ Pre-built installers are available on the [GitHub Releases page](https://github.
 5. Browse modpacks via Discover, or add mods manually
 
 ### Launching
+
 - Select an instance from the Library screen
 - Press **Play** — BlockMC will detect Java, apply the correct launch arguments, and start the game
 - For Ely.by accounts, authlib-injector ensures skins/capes work in multiplayer
@@ -87,11 +103,13 @@ Pre-built installers are available on the [GitHub Releases page](https://github.
 ## 🛠️ Development
 
 ### Prerequisites
+
 - Rust (toolchain via `rustup`)
 - Node.js 20+ (via `nvm` or system install)
 - Tauri CLI: `cargo install tauri-cli`
 
 ### Setup
+
 ```bash
 # Clone the repo
 git clone https://github.com/itsardazorlu-a11y/blockmc-modD.git
@@ -108,6 +126,7 @@ cargo tauri dev   # Tauri development build
 ```
 
 ### Available Scripts
+
 | Script | Description |
 |--------|-------------|
 | `npm run dev` | Start Vite dev server |
@@ -120,6 +139,7 @@ cargo tauri dev   # Tauri development build
 | `npm run check` | Equivalent to `scripts/check.sh` |
 
 ### Project Structure
+
 ```
 src/              # React frontend (pages, components, styles)
 crates/blockmc-core/  # Rust core logic (launcher, account, modrinth API)
@@ -128,6 +148,7 @@ package.json      # Frontend dependencies & scripts
 ```
 
 ### Adding a Feature
+
 1. **Frontend** — edit React/TypeScript in `src/pages/` or `src/components/`
 2. **Backend** — add Tauri command in `src-tauri/src/lib.rs`, implement in `crates/blockmc-core/src/`
 3. **API** — expose via `src/api.ts` and `src-tauri/src/lib.rs`
@@ -142,8 +163,10 @@ GPL-3.0-or-later — [See LICENSE](LICENSE) for details.
 ---
 
 ## 📬 Contact
+
 - GitHub: [https://github.com/itsardazorlu-a11y/blockmc-modD](https://github.com/itsardazorlu-a11y/blockmc-modD)
 - Issues: [GitHub Issues](https://github.com/itsardazorlu-a11y/blockmc-modD/issues)
 
 ---
+
 *BlockMC is not affiliated with Modrinth, Mojang, or Microsoft.*

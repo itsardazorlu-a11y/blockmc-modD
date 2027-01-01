@@ -401,7 +401,8 @@ impl Launcher {
             Loader::Vanilla => return Ok(None),
             Loader::Fabric => ("Fabric", "https://meta.fabricmc.net/v2/versions/loader"),
             Loader::Quilt => ("Quilt", "https://meta.quiltmc.org/v3/versions/loader"),
-            Loader::Forge | Loader::Neoforge => return Err(CoreError::Launcher("Forge and NeoForge can't be installed by BlockMC yet. Use Vanilla, Fabric or Quilt.".into())),
+            Loader::Forge => ("Forge", "https://meta.fabricmc.net/v2/versions/forge"),
+            Loader::Neoforge => ("NeoForge", "https://meta.neoforgemc.net/v1/versions/neoforge"),
         };
         let list: Vec<LoaderEntry> = get_json(&self.http, &format!("{base}/{mc}")).await?;
         let pick = list.iter().find(|l| l.loader.stable.unwrap_or(!l.loader.version.contains('-'))).or(list.first())
