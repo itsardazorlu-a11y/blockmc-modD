@@ -250,6 +250,17 @@ img.icon { object-fit: cover; background: var(--line); }
 .titlebtn:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
 .hit.clickable { cursor: pointer; }
 
+/* ---------- interactive panels ---------- */
+.panel-interactive { cursor: default; }
+.panel-interactive:hover { border-color: var(--line-soft); box-shadow: var(--shadow-sm); transform: translateY(-2px); transition: all .18s var(--ease); }
+
+.opacity-50 { opacity: .6; }
+.cursor-not-allowed { cursor: not-allowed; }
+.update-note { margin-top: var(--s-3); padding: var(--s-3); background: var(--card-hi); border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--t-sm); color: var(--text-soft); width: 100%; }
+.meta-version { margin-top: var(--s-3); font-size: 11px; color: var(--muted); letter-spacing: .02em; text-transform: uppercase; }
+.data-row { display: flex; align-items: center; gap: var(--s-3); width: 100%; flex-wrap: wrap; }
+.data-row .path { flex: 1; }
+
 /* ---------- toasts ---------- */
 .toasts { position: fixed; top: var(--s-4); right: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); z-index: 100; pointer-events: none; }
 .toast { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); box-shadow: var(--shadow); display: flex; align-items: center; gap: var(--s-3); min-width: 260px; max-width: 420px; animation: pop .2s var(--ease-out); pointer-events: auto; font-size: var(--t-sm); }
