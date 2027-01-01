@@ -28,11 +28,11 @@ export default function Login({ onDone, onCancel }: { onDone: (a: Account) => vo
           <button aria-pressed={mode === "offline"} onClick={() => { setMode("offline"); setError(""); }}>{t("Offline account")}</button>
           <button aria-pressed={mode === "ely"} onClick={() => { setMode("ely"); setError(""); }}>{t("Ely.by account")}</button>
         </div>
-        <label className="lab">{t("Player name")}
-          <input className="field" autoFocus maxLength={16} placeholder="Steve" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="lab">{t("Player name or email")}
+          <input className="field" autoFocus placeholder="Steve" value={name} onChange={(e) => setName(e.target.value)} /></label>
         {mode === "ely" && (
           <label className="lab">{t("Password")}
-            <input className="field" type="password" maxLength={128} placeholder={t("Ely.by password")} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            <input className="field" type="password" placeholder={t("Ely.by password")} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         )}
         <p className="meta">{mode === "ely" ? t("Signs in to Ely.by so your skin, cape and username carry into multiplayer.") : t("This is an offline account, so there is no password.")}</p>
         {error && <div className="err">{error}</div>}

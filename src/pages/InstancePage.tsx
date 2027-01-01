@@ -39,6 +39,11 @@ export default function InstancePage({ instance, onBack }: { instance: Instance;
     setUpdates(u);
     const toUpdate = u.filter((x) => installed.some((m) => m.project_id === x.project_id));
     if (toUpdate.length === 0) { setNote(t("Everything is up to date.")); return; }
+    // Only show "Update All" when there are 3+ mods to update (otherwise manual clicking is faster)
+    if (toUpdate.length < 3) {
+      setNote(t("{0} update(s) available — click individual Update buttons instead.", toUpdate.length));
+      return;
+    }
     setBusy((b) => new Set(b).add("updateall"));
     const msgs = await Promise.all(toUpdate.map((x) => api.update(instance.id, x.project_id)));
     setBusy((b) => { const n = new Set(b); n.delete("updateall"); return n; });

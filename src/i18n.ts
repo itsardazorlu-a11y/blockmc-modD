@@ -92,6 +92,7 @@ const tr: Record<string, string> = {
  "This is an offline account, so there is no password.": "Bu çevrimdışı bir hesap, şifre yok.",
  "Signing in…": "Giriş yapılıyor…",
  "Type the player name you want to use in Minecraft. This is an offline account, so there is no password.": "Minecraft'ta kullanmak istediğin oyuncu adını yaz. Bu çevrimdışı bir hesap, şifre yok.",
+ "Player name or email": "Oyuncu adı veya e-posta",
  "Player name": "Oyuncu adı",
  "Pages": "Sayfalar",
  "Previous page": "Önceki sayfa",

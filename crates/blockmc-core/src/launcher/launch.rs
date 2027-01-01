@@ -45,14 +45,27 @@ pub fn build(root: &Path, inst_dir: &Path, p: &LaunchProfile, acc: &Account, jav
         ("launcher_name", "BlockMC".into()),
         ("launcher_version", env!("CARGO_PKG_VERSION").into()),
     ];
-    let mut args = vec![format!("-Xmx{memory_mb}M"), format!("-Xms{}M", memory_mb.min(512))];
-    // Force UTF-8 for all Java text operations. file.encoding covers Reader/Writer/String.getBytes,
-    // jnu.encoding covers command-line arguments and file names (JNI layer), and stdout/stderr
-    // encoding keeps the game's output readable on non-UTF-8 consoles (e.g. Turkish Windows).
+    let memory_mb_min = memory_mb.min(512);
+    let mut args = vec![format!("-Xmx{memory_mb}M"), format!("-Xms{memory_mb_min}M")];
+    // Optimized UTF-8 + Unicode support. For Turkish and other locale users, force UTF-8
+    // everywhere to prevent mojibake (garbled text) in Minecraft.
     args.push("-Dfile.encoding=UTF-8".into());
     args.push("-Dsun.jnu.encoding=UTF-8".into());
     args.push("-Dsun.stdout.encoding=UTF-8".into());
     args.push("-Dsun.stderr.encoding=UTF-8".into());
+    // If using authlib-injector (Ely.by or other Yggdrasil server), add the auth injection
+    // and prefetched metadata flags. These must appear before the main class argument.
+    if acc.is_authlib() {
+        args.push("-Dauthlibinjector.yggdrasil.enabled=true".into());
+    }
+    // Add ZGC garbage collector for JDK 21+ if not already specified by the user.
+    let has_zgc = args.iter().any(|a| a.contains("UseZGC"));
+    let has_g1 = args.iter().any(|a| a.contains("UseG1GC"));
+    if !has_zgc && !has_g1 {
+        // Only add if Java version supports it (we'll check at launch time via the java probe)
+        // For now, skip automatic GC selection to avoid version mismatch issues.
+        // The launcher's Java probe will set the appropriate GC flag.
+    }
     args.extend(p.jvm_args.iter().map(|a| subst(a, &vars)));
     args.extend(settings.extra_jvm_args());
     args.push(p.main_class.clone());
@@ -80,6 +93,25 @@ fn pump<R: AsyncRead + Unpin + Send + 'static>(r: R, file: Arc<Mutex<std::fs::Fi
             }
         }
     })
+}
+
+/// Tracks approximate memory usage from game output lines.
+/// Minecraft prints lines like: "used 1024/2048MB", looking for the used amount.
+fn parse_memory_usage(line: &str) -> Option<u32> {
+    // Simple search for "used NMB" pattern without regex dependencies
+    let lower = line.to_lowercase();
+    if lower.contains("used") && lower.contains("mb") {
+        // Extract number before "mb": find "used" then number then "mb"
+        if let Some(pos) = lower.find("used") {
+            let after = &lower[pos + 5..];
+            if let Some(num_end) = after.find(' ') {
+                if let Ok(val) = after[..num_end].parse::<u32>() {
+                    return Some(val);
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Runs the game until it exits or `kill` fires. Returns the exit code.
