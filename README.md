@@ -8,7 +8,7 @@
 
 ---
 
-## 📦 Release v1.3.6
+## 📦 Release v1.3.8
 
 **New in this release:**
 
@@ -19,16 +19,16 @@
 - **Discover page** — refreshed Modrinth-style layout with left sidebar filters (version search, loader chips, environment tags, category icons with images), larger result cards showing environment/tags/loaders/downloads/followers, top-right pagination, and sort/view pill selects
 - **Backend** — environment filtering in modpack search, fixed Modrinth category metadata, added `date_modified`, `client_side`, `server_side` fields to search results
 - **Forge & NeoForge installation** — Forge and NeoForge loaders now supported alongside Vanilla, Fabric, and Quilt
-- **Version synchronization** — installer assets now correctly match the release tag (v1.3.6)
+- **Version synchronization** — installer assets now correctly match the release tag (v1.3.8)
 - **Settings update check** — "Check for updates" button in Settings header with toast notifications
 - **Copy data folder path** — clipboard button added to Settings → Your data section
 - **Interactive panels** — hover effects on settings panels for better UI feedback
 
-**Installers (v1.3.6):**
+**Installers (v1.3.8):**
 
-- `BlockMC_1.3.6_amd64.deb` & `BlockMC_1.3.6_amd64.AppImage` (Ubuntu/Debian)
-- `BlockMC_1.3.6_x64-setup.exe` & `BlockMC_1.3.6_x64_en-US.msi` (Windows)
-- `BlockMC-1.3.6-1.x86_64.rpm` (RPM-based)
+- `BlockMC_1.3.8_amd64.deb` & `BlockMC_1.3.8_amd64.AppImage` (Ubuntu/Debian)
+- `BlockMC_1.3.8_x64-setup.exe` & `BlockMC_1.3.8_x64_en-US.msi` (Windows)
+- `BlockMC-1.3.8-1.x86_64.rpm` (RPM-based)
 
 **Full changelog:** [CHANGELOG.md](CHANGELOG.md)
 
