@@ -486,6 +486,69 @@ async fn check_for_update() -> Result<String, String> {
         Ok("You are on the latest version.".to_string())
     }
 }
+
+
+/// Downloads an update installer from the given URL and saves it to a temp location.
+/// Returns the local path of the downloaded file.
+#[tauri::command]
+async fn download_update(url: String) -> Result<String, String> {
+    use std::env::temp_dir;
+    use std::path::PathBuf;
+
+    let client = reqwest::Client::new();
+    let bytes = client
+        .get(&url)
+        .header("User-Agent", "BlockMC")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .bytes()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let file_name = url
+        .split('/')
+        .last()
+        .unwrap_or("blockmc-update")
+        .to_string();
+
+    let mut path: PathBuf = temp_dir();
+    path.push(format!("blockmc-update-{}", file_name));
+
+    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+
+    log("INFO", &format!("download_update: saved {} bytes to {}", bytes.len(), path.display()));
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Launches the downloaded installer using the system default handler.
+#[tauri::command]
+fn launch_installer(path: String) -> Result<(), String> {
+    use std::process::Command;
+    use std::env::consts::OS;
+
+    log("INFO", &format!("launch_installer: {} on {}", path, OS));
+
+    match OS {
+        "windows" => {
+            Command::new("cmd")
+                .args(["/C", "start", "", &path])
+                .spawn()
+                .map_err(|e| format!("Failed to launch installer: {e}"))?;
+        }
+        _ => {
+            // Linux/macOS: try xdg-open or open
+            let opener = if OS == "macos" { "open" } else { "xdg-open" };
+            Command::new(opener)
+                .arg(&path)
+                .spawn()
+                .map_err(|e| format!("Failed to launch installer: {e}"))?;
+        }
+    }
+
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(Modrinth::new())
@@ -506,7 +569,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             set_language, install_instance, install_states, scan_java, add_java, remove_java, set_default_java, required_java, get_account, login_offline, ely_login, logout, list_accounts, switch_account, remove_account, get_settings, save_settings, play, stop_game, running_games, game_logs, open_logs_folder,
-            check_for_update, list_instances, create_instance, rename_instance, duplicate_instance, delete_instance, search_mods, install_project,
+            check_for_update, download_update, launch_installer, list_instances, create_instance, rename_instance, duplicate_instance, delete_instance, search_mods, install_project,
             search_modpacks, game_versions, tag_categories, data_folder, open_data_folder, install_modpack, repair_dependencies, list_installed, remove_installed, dependents, check_updates, update_project, project_versions, set_project_version, project_details, scan_instance, open_link, open_instance_folder
         ])
         .run(tauri::generate_context!())

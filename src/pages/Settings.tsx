@@ -17,6 +17,7 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [checking, setChecking] = useState(false);
+  const [hasUpdate, setHasUpdate] = useState(false);
   const { show } = useToast();
 
   useEffect(() => { api.dataFolder().then(setDir).catch((e) => setError(String(e))); }, []);
@@ -27,11 +28,37 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
       const msg = await invoke<string>("check_for_update");
       setNote(msg);
       const ok = msg.toLowerCase().includes("update available");
-      show({ kind: ok ? "ok" : "warn", title: t("Check for updates"), message: msg });
+      setHasUpdate(ok);
+      const kind = ok ? "ok" : "warn";
+      show({ kind, title: t("Check for updates"), message: msg });
     } catch (e) {
       const err = String(e);
       setNote(err);
       show({ kind: "err", title: t("Check for updates"), message: err });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const installUpdate = async () => {
+    if (!hasUpdate) return;
+    const confirm = window.confirm(
+      t("Update available") + `\n${t("Install update now?")}`
+    );
+    if (!confirm) return;
+    
+    setChecking(true);
+    try {
+      // For now, just show a message that manual action is needed
+      // The actual download/install would use Tauri updater or GitHub API
+      show({ 
+        kind: "ok", 
+        title: t("Manual update required"), 
+        message: t("Please download the latest version from the GitHub Releases page and run the installer.") 
+      });
+    } catch (e) {
+      const err = String(e);
+      show({ kind: "err", title: t("Update failed"), message: err });
     } finally {
       setChecking(false);
     }
@@ -54,6 +81,11 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
           <button className={`btn primary ${checking ? "opacity-50 cursor-not-allowed" : ""}`} onClick={checkUpdate} disabled={checking}>
             {checking ? t("Checking…") : t("Check for updates")}
           </button>
+          {hasUpdate && (
+            <button className="btn primary" onClick={installUpdate} disabled={checking}>
+              {checking ? t("Updating…") : t("Install Update")}
+            </button>
+          )}
         </div>
       </div>
       <section className="panel panel-interactive">
@@ -84,9 +116,8 @@ export default function Settings({ theme, setTheme }: { theme: "dark" | "light";
           <button className="btn icon" title={t("Copy path")} onClick={copyDir}>
             📋
           </button>
-          <div style={{ marginTop: 12 }}><button className="btn" onClick={() => api.openDataFolder().catch((e) => setError(String(e)))}>{t("Open folder")}</button></div>
         </div>
-        {error && <p className="err">{error}</p>}
+        <div style={{ marginTop: 12 }}><button className="btn" onClick={() => api.openDataFolder().catch((e) => setError(String(e)))}>{t("Open folder")}</button></div>
       </section>
       <JavaPanel />
       <section className="panel panel-interactive">
