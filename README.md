@@ -154,6 +154,47 @@ package.json      # Frontend dependencies & scripts
 3. **API** — expose via `src/api.ts` and `src-tauri/src/lib.rs`
 4. **Test** — add vitest tests in `src/*.test.{ts,tsx}`, Rust tests in `crates/blockmc-core/src/`
 
+
+---
+
+## 📋 Development Rules
+
+These rules govern all BlockMC releases and contributions:
+
+### Release Rules
+
+1. **Never reuse tags** — Each release gets its own unique tag (e.g., `v1.3.8`, `v1.3.9`). Never push a new release on an existing tag.
+2. **Update README.md before every release** — Release notes, installer names, and version numbers must be synchronized with the tag.
+3. **Ask before pushing** — Always confirm before pushing commits or tags to `origin/main` and creating GitHub releases.
+4. **Version synchronization** — `Cargo.toml`, `tauri.conf.json`, git tag, and installer asset names must all match the release version.
+5. **Installers** — All 5 installers built by CI: `.deb`, `.AppImage`, `.rpm` (Ubuntu/Debian), `.msi`, `.exe` (Windows).
+
+### General Development Rules
+
+1. **Inspect the current repository** before changing anything.
+2. **Preserve the existing architecture** — Tauri 2 + Rust + React/TypeScript.
+3. **Do not replace working functionality** unnecessarily.
+4. **Implement real functionality**, not mockups or placeholder buttons.
+5. **Every frontend feature** must connect to a working backend operation.
+6. **Use official APIs** and supported authentication flows.
+7. **Never hardcode credentials**, API keys, or secrets.
+8. **Protect user data**, account tokens, and Minecraft worlds.
+9. **Add meaningful Rust and frontend tests.**
+10. **Keep documentation and version information** synchronized.
+11. **Do not silently remove** existing functionality.
+12. **Run all relevant tests and builds** before declaring a feature complete.
+13. **Report anything blocked** by external credentials, API access, or platform limitations.
+
+### Pre-Release Checklist
+
+- [ ] `npm run typecheck` passes
+- [ ] `./scripts/check.sh` passes (frontend + Rust tests)
+- [ ] All 5 installer assets match the tag version
+- [ ] README.md updated with release notes
+- [ ] Version files (`Cargo.toml`, `tauri.conf.json`) match tag
+- [ ] Git tag created and pushed to `origin`
+- [ ] GitHub Release published with release notes
+
 ---
 
 ## 📄 License
